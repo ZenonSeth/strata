@@ -251,13 +251,21 @@ end
 -- Walks the grid from the machine towards the aim (2D DDA in the slice plane);
 -- returns the first solid cell within range (or nil) and the flame end point
 local function trace(from, target)
+	local cell = vector.round(from)
+	local start_node = core.get_node(cell)
+	local start_def = core.registered_nodes[start_node.name]
+	if start_node.name == "ignore" or not start_def then
+		return nil, from
+	end
+	if start_def.walkable then
+		return vector.copy(cell), from
+	end
 	local dx, dy = target.x - from.x, target.y - from.y
 	local dist = math.sqrt(dx * dx + dy * dy)
 	if dist < 1e-6 then
 		return nil, from
 	end
 	dx, dy = dx / dist, dy / dist
-	local cell = vector.round(from)
 	local step_x, step_y = dx > 0 and 1 or -1, dy > 0 and 1 or -1
 	local t_max_x = dx ~= 0 and (cell.x + 0.5 * step_x - from.x) / dx or math.huge
 	local t_max_y = dy ~= 0 and (cell.y + 0.5 * step_y - from.y) / dy or math.huge

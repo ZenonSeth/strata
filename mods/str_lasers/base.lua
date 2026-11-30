@@ -209,21 +209,27 @@ end
 
 -- Walks the grid from the machine towards the target cell (2D DDA in the slice plane); returns the beam end point
 local function trace(player, from, target, def)
+	local cell = vector.round(from)
+	if not hit(player, cell, def) then
+		return from
+	end
 	local dx, dy = target.x - from.x, target.y - from.y
 	local dist = math.sqrt(dx * dx + dy * dy)
 	if dist < 1e-6 then
 		return from
 	end
 	dx, dy = dx / dist, dy / dist
-	local cell = vector.round(from)
+	local function point(t)
+		return vector.new(from.x + dx * t, from.y + dy * t, from.z)
+	end
+	if cell.x == target.x and cell.y == target.y then
+		return point(math.min(dist, def.range))
+	end
 	local step_x, step_y = dx > 0 and 1 or -1, dy > 0 and 1 or -1
 	local t_max_x = dx ~= 0 and (cell.x + 0.5 * step_x - from.x) / dx or math.huge
 	local t_max_y = dy ~= 0 and (cell.y + 0.5 * step_y - from.y) / dy or math.huge
 	local t_delta_x = dx ~= 0 and math.abs(1 / dx) or math.huge
 	local t_delta_y = dy ~= 0 and math.abs(1 / dy) or math.huge
-	local function point(t)
-		return vector.new(from.x + dx * t, from.y + dy * t, from.z)
-	end
 	while true do
 		local t
 		if t_max_x < t_max_y then

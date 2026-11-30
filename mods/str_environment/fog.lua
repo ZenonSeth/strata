@@ -22,7 +22,7 @@ local function scaled(color, value)
 		math.floor(color.b * value + 0.5))
 end
 
--- Fog and the custom sky colors darken together, to black at FADE_END
+-- Fog and sky darken together; switch to a plain black sky at FADE_END
 function fog.update(player, y)
 	local value = y >= FADE_START and -1 or brightness_at(y)
 	local name = player:get_player_name()
@@ -30,8 +30,17 @@ function fog.update(player, y)
 		return
 	end
 	sent[name] = value
+	if value == 0 then
+		player:set_sky({
+			type = "plain",
+			base_color = "#000000",
+			fog = {fog_color = "#000000"},
+		})
+		return
+	end
 	local brightness = value >= 0 and value or 1
 	player:set_sky({
+		type = "regular",
 		fog = {fog_color = value >= 0 and scaled(DAY_HORIZON, value) or "#00000000"},
 		sky_color = {
 			day_sky = scaled(DAY_SKY, brightness),
