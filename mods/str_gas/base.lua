@@ -13,7 +13,7 @@ for _, s in ipairs(str_nodes.data.strata) do
 	stratum_nodes["str_nodes:" .. s.name] = true
 end
 
-str_audio.sfx.register("gas_blast", {sound = "str_explosives_blast", max_hear_distance = 48})
+str_audio.sfx.register("gas_blast", {sound = "str_gas_blast", max_hear_distance = 48})
 
 -- 0 at the start depth, 1 at the world bottom; nil above the start
 local function progress(depth)
@@ -23,10 +23,10 @@ local function progress(depth)
 	return math.min((depth - START) / (BOTTOM - START), 1)
 end
 
--- Grows geometrically, so the chance stays low for most of the range
+-- Ramps from 0 at the start depth to max_chance at the world bottom
 function str_gas.chance(depth)
 	local t = progress(depth)
-	return t and GAS.min_chance * (GAS.max_chance / GAS.min_chance) ^ t or 0
+	return t and GAS.max_chance * t ^ GAS.chance_power or 0
 end
 
 function str_gas.damage(depth)

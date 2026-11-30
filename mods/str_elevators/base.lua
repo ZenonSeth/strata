@@ -103,7 +103,7 @@ local function target_pos(player)
 	return pos and vector.round(vector.new(pos.x, pos.y, SLICE_Z + 1))
 end
 
--- Window state per player: {kind, x, y (the stop, or the surface station's lower node), confirm, selected}
+-- Window state per player: {kind, x, y (the stop, or the surface station's lower node), confirm, message, scroll}
 local open_at = {}
 
 local function station_at(pos)
@@ -197,17 +197,25 @@ local function claim(st, net, name)
 	end
 end
 
-local PAD = 0.7
-local WIDTH = 10
-local TABLE_H = 3.4
-local FIELD_W, BUTTON_W, BUTTON_GAP = 5.6, 2.8, 0.2
-local ACCESS_W = 3.4
-local TABLE_COLUMNS = {
-	{title = "Destination", spec = "text,width=14,padding=0.3"},
-	{title = "Depth", spec = "text,width=6,padding=0.3"},
-}
-local ROW_H = 0.8
-local HEIGHT = str_gui.CONTENT_Y + 0.1 + ROW_H + 0.3 + TABLE_H + 0.3 + 0.6 + 0.3 + ROW_H + 0.4
+local PAD = 0.4
+local WIDTH, HEIGHT = 12.2, 8.4
+local COMPACT_W, COMPACT_H = 9.2, 4.8
+local CLOSE_W, CLOSE_H = 2.6, 0.8
+local PANEL_Y = str_gui.CONTENT_Y
+local FOOTER_Y = HEIGHT - PAD - CLOSE_H
+local PANEL_H = FOOTER_Y - 0.3 - PANEL_Y
+local LEFT_X, LEFT_W = PAD, 6.2
+local SCROLL_W, SCROLL_GAP = 0.35, 0.12
+local VIEW_W = LEFT_W - SCROLL_W - SCROLL_GAP
+local CARD_H, CARD_GAP, CARD_ICON = 1.05, 0.12, 0.72
+local RIGHT_X = LEFT_X + LEFT_W + 0.25
+local RIGHT_W = WIDTH - PAD - RIGHT_X
+local INFO_PAD = 0.25
+
+local CLEAR = esc("[fill:1x1:#00000000")
+local HOVER = esc("[fill:1x1:#ffffff14")
+local PRESSED = esc("[fill:1x1:#00000030")
+local SUB_COLOR = "#b0aa9e"
 
 local function stop_name(net, y)
 	local i = str_elevators.stop_index(net, y)
@@ -219,71 +227,172 @@ local function confirm_text(net)
 		#net.stops, #net.stops == 1 and "" or "s")
 end
 
+local function info_lines(x, y, w, h, lines)
+	local text = {}
+	for i, line in ipairs(lines) do
+		text[i] = ("<style color=%s>%s:</style> %s"):format(SUB_COLOR, esc(line[1]), esc(line[2]))
+	end
+	return ("hypertext[%g,%g;%g,%g;;<global margin=0 color=%s size=15>%s]"):format(
+		x, y, w, h, str_gui.theme.text, table.concat(text, "\n"))
+end
+
+local function dest_icon(st, dest)
+	if dest.surface then
+		return "str_elevators_surface_high.png"
+	elseif dest.current then
+		return "str_elevators_stop.png"
+	elseif dest.y > st.y then
+		return "str_elevators_surface_low.png^[transformFY"
+	end
+	return "str_elevators_surface_low.png"
+end
+
+local function build_destinations(st, net)
+	local theme = str_gui.theme
+	local dests = destinations(st, net)
+	local cards, btn_names = {}, {}
+	local bottom = 0
+	for i, dest in ipairs(dests) do
+		local cy = (i - 1) * (CARD_H + CARD_GAP)
+		local bg = dest.current and "str_gui_slot_hover.png" or "str_gui_slot.png"
+		local depth = math.max(0, SURFACE_Y - dest.y)
+		local text_x = 0.16 + CARD_ICON + 0.18
+		local text_w = VIEW_W - text_x - 0.16
+		cards[#cards + 1] = ("image[0,%g;%g,%g;%s;1]"):format(cy, VIEW_W, CARD_H, bg)
+		cards[#cards + 1] = ("image[0.16,%g;%g,%g;%s]"):format(
+			cy + (CARD_H - CARD_ICON) / 2, CARD_ICON, CARD_ICON, esc(dest_icon(st, dest)))
+		cards[#cards + 1] = ("hypertext[%g,%g;%g,0.42;;<global margin=0 color=%s size=15><b>%s</b>]"):format(
+			text_x, cy + 0.12, text_w - 1.35, theme.text, esc(dest.name))
+		if dest.current then
+			cards[#cards + 1] = ("hypertext[%g,%g;1.3,0.42;;<global margin=0 halign=right color=%s size=13><b>Current</b>]"):format(
+				VIEW_W - 1.46, cy + 0.12, theme.equipped)
+			local sub = dest.surface and "Surface" or ("%d m depth"):format(depth)
+			cards[#cards + 1] = ("hypertext[%g,%g;%g,0.36;;<global margin=0 color=%s size=13>%s]"):format(
+				text_x, cy + 0.56, text_w, SUB_COLOR, esc(sub))
+		else
+			cards[#cards + 1] = ("hypertext[%g,%g;1.3,0.42;;<global margin=0 halign=right color=%s size=14>%s]"):format(
+				VIEW_W - 1.46, cy + 0.12, theme.text, esc(("%d m"):format(depth)))
+			local sub = ("%d m %s"):format(math.abs(dest.y - st.y), dest.y > st.y and "up" or "down")
+			cards[#cards + 1] = ("hypertext[%g,%g;%g,0.36;;<global margin=0 color=%s size=13>%s]"):format(
+				text_x, cy + 0.56, text_w, SUB_COLOR, esc(sub))
+			local btn = "dest_" .. i
+			btn_names[#btn_names + 1] = btn
+			cards[#cards + 1] = ("button[0,%g;%g,%g;%s;]"):format(cy, VIEW_W, CARD_H, btn)
+			cards[#cards + 1] = ("tooltip[%s;%s]"):format(btn, esc("Travel to " .. dest.name))
+		end
+		bottom = cy + CARD_H
+	end
+	if #dests == 1 then
+		cards[#cards + 1] = ("hypertext[0.1,%g;%g,1.2;;<global margin=0 color=%s size=14>%s]"):format(
+			CARD_H + 0.25, VIEW_W - 0.2, SUB_COLOR,
+			esc("Place Elevator Stops below this column to add destinations."))
+	end
+	local fs = {}
+	if #btn_names > 0 then
+		local list = table.concat(btn_names, ",")
+		fs[#fs + 1] = ("style[%s;border=false;bgimg=%s;bgimg_middle=0;padding=0]"):format(list, CLEAR)
+		fs[#fs + 1] = ("style[%s;bgimg=%s]"):format(list:gsub(",", ":hovered,") .. ":hovered", HOVER)
+		fs[#fs + 1] = ("style[%s;bgimg=%s]"):format(list:gsub(",", ":pressed,") .. ":pressed", PRESSED)
+	end
+	local max = math.max(0, math.ceil((bottom - PANEL_H) * 10))
+	fs[#fs + 1] = ("scroll_container[%g,%g;%g,%g;dests_scroll;vertical;0.1]"):format(LEFT_X, PANEL_Y, VIEW_W, PANEL_H)
+	fs[#fs + 1] = table.concat(cards)
+	fs[#fs + 1] = "scroll_container_end[]"
+	if max > 0 then
+		fs[#fs + 1] = ("scrollbaroptions[min=0;max=%d;smallstep=10;largestep=%d;thumbsize=%d]"):format(
+			max, math.floor(PANEL_H * 10), math.max(1, math.floor(max * PANEL_H / bottom)))
+		fs[#fs + 1] = ("scrollbar[%g,%g;%g,%g;vertical;dests_scroll;%d]"):format(
+			LEFT_X + LEFT_W - SCROLL_W, PANEL_Y, SCROLL_W, PANEL_H, math.min(st.scroll or 0, max))
+	end
+	return table.concat(fs)
+end
+
+local function build_station_panel(st, net, player_name, owner, pickup)
+	local theme = str_gui.theme
+	local ix, iy = RIGHT_X + INFO_PAD, PANEL_Y + INFO_PAD
+	local iw = RIGHT_W - 2 * INFO_PAD
+	local ibottom = PANEL_Y + PANEL_H - INFO_PAD
+	local icon = st.kind == "surface" and "str_elevators_surface_high.png" or "str_elevators_stop.png"
+	local heading = st.kind == "surface" and "Surface Station" or stop_name(net, st.y)
+	local sub = ("%d m depth"):format(math.max(0, SURFACE_Y - st.y))
+	local title_markup = ("<b><style size=17>%s</style></b>\n<style color=%s size=13>%s</style>"):format(
+		esc(heading), SUB_COLOR, esc(sub))
+	local lines = {
+		{"Stops", ("%d connected"):format(#net.stops)},
+		{"Access", net.private and "Private" or "Public"},
+	}
+	if owner ~= "" and owner ~= player_name then
+		lines[#lines + 1] = {"Owner", owner}
+	end
+	local fs = {
+		str_gui.input_bg(RIGHT_X, PANEL_Y, RIGHT_W, PANEL_H),
+		str_gui.info_title(ix, iy, iw, {image = icon}, title_markup),
+		info_lines(ix, iy + str_gui.INFO_IMAGE + 0.2, iw, 1.3, lines),
+	}
+	local ctrl_y = PANEL_Y + 2.7
+	if st.kind == "stop" and owner == player_name then
+		fs[#fs + 1] = "field_close_on_enter[name;false]"
+		fs[#fs + 1] = str_gui.input_bg(ix, ctrl_y, iw, 0.7)
+		fs[#fs + 1] = ("field[%g,%g;%g,0.7;name;;%s]"):format(ix, ctrl_y, iw, esc(stop_name(net, st.y)))
+		fs[#fs + 1] = ("button[%g,%g;%g,0.72;rename;Rename]"):format(ix, ctrl_y + 0.82, iw)
+	elseif st.kind == "surface" and net.owner == player_name then
+		fs[#fs + 1] = ("button[%g,%g;%g,0.75;access;%s]"):format(ix, ctrl_y, iw,
+			net.private and "Access: Private" or "Access: Public")
+	end
+	if pickup then
+		if st.kind == "stop" or st.confirm or not net or #net.stops == 0 then
+			fs[#fs + 1] = "style[pickup:hovered;bgcolor=#d04030]"
+		end
+		fs[#fs + 1] = ("button[%g,%g;%g,0.75;pickup;Pick up]"):format(ix, ibottom - 0.75, iw)
+	end
+	return table.concat(fs)
+end
+
 local function build(player_name)
 	local st = open_at[player_name]
 	local net = str_elevators.get_network(st.x)
 	local title = st.kind == "surface" and "Elevator - Surface station" or "Elevator stop"
 	local pickup = can_pick_up(st, net, player_name)
-	local pickup_h = pickup and ROW_H + 0.3 or 0
-	local height = HEIGHT + pickup_h
-	local fs = {str_gui.header(WIDTH, height, title)}
-	local y = str_gui.CONTENT_Y + 0.1
 	local live = is_live(st, net)
 	local owner = station_owner(st, net)
-	local owner_note = owner ~= player_name and owner ~= "" and " - Owner: " .. owner or ""
-	local buttons_y = height - ROW_H - 0.4
-	local button_x = PAD
-	if not live then
-		fs[#fs + 1] = ("label[%g,%g;%s]"):format(PAD, y + 0.4, esc("This stop is not connected to a surface station."))
-	elseif not can_ride(net, player_name) then
-		fs[#fs + 1] = ("label[%g,%g;%s]"):format(PAD, y + 0.4, esc("This elevator is private." .. owner_note))
-	else
-		if st.kind == "stop" and owner == player_name then
-			fs[#fs + 1] = "field_close_on_enter[name;false]"
-			fs[#fs + 1] = str_gui.input_bg(PAD, y, FIELD_W, ROW_H)
-			fs[#fs + 1] = ("field[%g,%g;%g,%g;name;;%s]"):format(PAD, y, FIELD_W, ROW_H, esc(stop_name(net, st.y)))
-			fs[#fs + 1] = ("button[%g,%g;%g,%g;rename;Rename]"):format(PAD + FIELD_W + BUTTON_GAP, y, BUTTON_W, ROW_H)
-		elseif st.kind == "stop" then
-			fs[#fs + 1] = ("label[%g,%g;%s]"):format(PAD, y + ROW_H / 2, esc(stop_name(net, st.y) .. owner_note))
-		else
-			fs[#fs + 1] = ("label[%g,%g;%s]"):format(PAD, y + ROW_H / 2,
-				esc(("%d connected stop%s"):format(#net.stops, #net.stops == 1 and "" or "s") .. owner_note))
-			if net.owner == player_name then
-				fs[#fs + 1] = ("button[%g,%g;%g,%g;access;%s]"):format(WIDTH - PAD - ACCESS_W, y, ACCESS_W, ROW_H,
-					net.private and "Access: Private" or "Access: Public")
-			end
-		end
-		local rows, selected, can_go = {}, 0, false
-		for i, dest in ipairs(destinations(st, net)) do
-			rows[i] = {cells = {dest.current and dest.name .. " (Current)" or dest.name,
-				("%d m"):format(math.max(0, SURFACE_Y - dest.y))}}
-			if dest.y == st.selected then
-				selected, can_go = i, not dest.current
-			end
-		end
-		fs[#fs + 1] = str_gui.list_table({
-			x = PAD, y = y + ROW_H + 0.3 + pickup_h, w = WIDTH - 2 * PAD, h = TABLE_H, name = "dests",
-			columns = TABLE_COLUMNS, rows = rows, selected = selected,
-		})
-		if can_go then
-			fs[#fs + 1] = ("button[%g,%g;%g,%g;go;Go]"):format(button_x, buttons_y, BUTTON_W, ROW_H)
-		end
-		button_x = button_x + BUTTON_W + BUTTON_GAP
-	end
-	if pickup then
-		local w = st.kind == "surface" and ACCESS_W or BUTTON_W
-		if st.kind == "stop" or st.confirm or not net or #net.stops == 0 then
+	local theme = str_gui.theme
+	if not live or not can_ride(net, player_name) then
+		local footer_y = COMPACT_H - PAD - CLOSE_H
+		local panel_h = footer_y - 0.3 - PANEL_Y
+		local icon = st.kind == "surface" and "str_elevators_surface_high.png" or "str_elevators_stop.png"
+		local owner_note = owner ~= player_name and owner ~= "" and ("\nOwner: " .. owner) or ""
+		local text = not live and "This stop is not connected to a surface station."
+			or ("This elevator is private." .. owner_note)
+		local fs = {
+			str_gui.header(COMPACT_W, COMPACT_H, title),
+			str_gui.input_bg(PAD, PANEL_Y, COMPACT_W - 2 * PAD, panel_h),
+			str_gui.info_title(PAD + INFO_PAD, PANEL_Y + (panel_h - str_gui.INFO_IMAGE) / 2,
+				COMPACT_W - 2 * (PAD + INFO_PAD), {image = icon}, esc(text)),
+		}
+		if pickup then
 			fs[#fs + 1] = "style[pickup:hovered;bgcolor=#d04030]"
+			fs[#fs + 1] = ("button[%g,%g;%g,%g;pickup;Pick up]"):format(PAD, footer_y, CLOSE_W, CLOSE_H)
 		end
-		fs[#fs + 1] = ("button[%g,%g;%g,%g;pickup;Pick up]"):format(
-			WIDTH - PAD - w, y + ROW_H + 0.3, w, ROW_H)
+		if st.message then
+			local msg_x = pickup and PAD + CLOSE_W + 0.2 or PAD
+			local msg_w = COMPACT_W - PAD - CLOSE_W - 0.2 - msg_x
+			fs[#fs + 1] = str_gui.info_text(msg_x, footer_y, msg_w, CLOSE_H, esc(st.message), theme.danger)
+		end
+		fs[#fs + 1] = ("button_exit[%g,%g;%g,%g;close;Close]"):format(
+			COMPACT_W - PAD - CLOSE_W, footer_y, CLOSE_W, CLOSE_H)
+		return table.concat(fs)
 	end
-	fs[#fs + 1] = ("button_exit[%g,%g;%g,%g;done;Done]"):format(
-		button_x + BUTTON_W + BUTTON_GAP, buttons_y, BUTTON_W, ROW_H)
+	local fs = {
+		str_gui.header(WIDTH, HEIGHT, title),
+		build_destinations(st, net),
+		build_station_panel(st, net, player_name, owner, pickup),
+	}
 	local message = st.message or (st.confirm and net and confirm_text(net))
 	if message then
-		fs[#fs + 1] = ("label[%g,%g;%s]"):format(PAD, buttons_y - 0.4, esc(message))
+		fs[#fs + 1] = str_gui.info_text(PAD, FOOTER_Y, WIDTH - 2 * PAD - CLOSE_W - 0.2, CLOSE_H,
+			esc(message), theme.danger)
 	end
+	fs[#fs + 1] = ("button_exit[%g,%g;%g,%g;close;Close]"):format(WIDTH - PAD - CLOSE_W, FOOTER_Y, CLOSE_W, CLOSE_H)
 	return table.concat(fs)
 end
 
@@ -354,13 +463,13 @@ local function rename(st, text, player_name)
 	str_elevators.save_network(st.x, net)
 end
 
-local function go(player, st)
+local function go(player, st, target_y)
 	local net = str_elevators.get_network(st.x)
-	if not net or not is_live(st, net) or not st.selected or not can_ride(net, player:get_player_name()) then
+	if not net or not is_live(st, net) or not target_y or not can_ride(net, player:get_player_name()) then
 		return
 	end
 	for _, dest in ipairs(destinations(st, net)) do
-		if dest.y == st.selected and not dest.current then
+		if dest.y == target_y and not dest.current then
 			local name = player:get_player_name()
 			open_at[name] = nil
 			core.close_formspec(name, FORMNAME)
@@ -385,6 +494,9 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		core.close_formspec(name, FORMNAME)
 		return
 	end
+	if fields.dests_scroll then
+		st.scroll = core.explode_scrollbar_event(fields.dests_scroll).value
+	end
 	if fields.pickup then
 		pick_up(player, st)
 	elseif fields.rename or fields.key_enter_field == "name" then
@@ -397,18 +509,16 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 			str_elevators.save_network(st.x, net)
 		end
 		show(name)
-	elseif fields.go then
-		go(player, st)
-	elseif fields.dests then
-		local net = str_elevators.get_network(st.x)
-		local event = core.explode_table_event(fields.dests)
-		if net and (event.type == "CHG" or event.type == "DCL") then
-			local dest = destinations(st, net)[event.row]
-			st.selected = dest and dest.y
-			if event.type == "DCL" and dest then
-				go(player, st)
-			else
-				show(name)
+	else
+		for key in pairs(fields) do
+			local idx = tonumber(key:match("^dest_(%d+)$"))
+			if idx then
+				local net = str_elevators.get_network(st.x)
+				local dest = net and destinations(st, net)[idx]
+				if dest and not dest.current then
+					go(player, st, dest.y)
+				end
+				return
 			end
 		end
 	end

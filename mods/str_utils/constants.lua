@@ -33,10 +33,10 @@ return {
 	-- Machine in any liquid: sideways speed multiplier, climb top speed as a fraction of thrust, terminal fall speed (nodes/s);
 	-- collecting a damaging source (lava) counts as collect_exposure seconds in it
 	liquid = {speed_mult = 0.5, climb_speed_mult = 0.1, max_fall_speed = 4, collect_exposure = 1},
-	-- Gas pockets (str_gas): depths in unscaled metres like strata.lua. The chance per drilled stratum node grows
-	-- geometrically from min_chance at start_depth to max_chance at world_depth; damage grows linearly to damage * max_damage_mult.
+	-- Gas pockets (str_gas): depths in unscaled metres like strata.lua. The chance per drilled stratum node ramps
+	-- from 0 at start_depth to max_chance at world_depth as max_chance * t^chance_power; damage grows linearly to damage * max_damage_mult.
 	-- Jim's warning mail goes out warning_distance above start_depth
-	gas = {start_depth = 12000, warning_distance = 2000, min_chance = 1e-5, max_chance = 1e-3,
+	gas = {start_depth = 12000, warning_distance = 2000, max_chance = 0.02, chance_power = 1.5,
 		damage = 50, max_damage_mult = 2},
 	-- Hot rock veins from the top of from_stratum down; sizes in nodes, {top, world bottom} pairs change linearly with depth
 	hot_rock = {from_stratum = "schist", spacing = {200, 50}, thickness = {1, 3}, wobble = 8, wobble_spread = 120,
