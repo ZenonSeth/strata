@@ -40,6 +40,18 @@ end
 
 str_rocket.blueprints = BLUEPRINTS
 
+-- Parts required to build the rocket (material name -> count)
+str_rocket.rocket_from = {
+	turbopump = 6,
+	engine_nozzle = 6,
+	star_tracker = 1,
+	thermal_shield = 30,
+	cryo_fuel_cell = 50,
+	hypergolic_igniter = 6,
+	crew_capsule = 1,
+	life_support = 1,
+}
+
 -- Per-player state in mod storage: {site = placed site, support = placed launch workshop, support_built = true}
 local cache = {}
 

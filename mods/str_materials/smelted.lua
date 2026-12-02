@@ -10,6 +10,7 @@ return {
 	{name = "lens_glass", description = "Lens glass", from = {quartz = 2}, weight = 0.3, fuel_cost = 1},
 	{name = "nickel_steel", description = "Nickel steel", from = {iron = 1, nickel = 1}, fuel_cost = 2},
 	{name = "hardened_steel", description = "Hardened steel", from = {steel = 1, nickel = 1}, fuel_cost = 3},
+	{name = "lead_plate", description = "Lead plate", from = {lead = 1, steel = 1}, fuel_cost = 3},
 	{name = "aluminum_plate", description = "Aluminum plate", from = {aluminum = 2, graphite = 1}, fuel_cost = 3},
 	{name = "gold_wire", description = "Gold wire", from = {gold = 1}, weight = 2, fuel_cost = 1},
 	-- Aurum alloy: the old titanium_alloy name is kept so saved items still load

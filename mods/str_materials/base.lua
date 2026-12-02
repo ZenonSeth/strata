@@ -12,7 +12,7 @@ local function round2(price)
 	return math.floor(price / unit + 0.5) * unit
 end
 
--- name -> {name, description, kind, volume, weight, price, ...}; list keeps the order raw, gems, smelted, sawn
+-- name -> {name, description, kind, volume, weight, price, ...}; list keeps the order raw, gems, smelted, sawn, workshop, rocket_part
 str_materials.items = {}
 str_materials.list = {}
 
@@ -75,6 +75,25 @@ for _, def in ipairs(dofile(str_materials.modpath .. "/sawn.lua")) do
 	def.price = def.price or round2(price * REFINE_MARKUP / def.count)
 	add(def)
 end
+
+local function load_crafted(file, kind)
+	for _, def in ipairs(dofile(str_materials.modpath .. "/" .. file)) do
+		def.kind = kind
+		def.volume = def.volume or 1
+		local weight, price = 0, 0
+		for input, amount in pairs(def.from) do
+			local item = assert(str_materials.items[input], "str_materials: unknown input " .. input)
+			weight = weight + item.weight * amount
+			price = price + item.price * amount
+		end
+		def.weight = def.weight or weight
+		def.price = def.price or round2(price * REFINE_MARKUP)
+		add(def)
+	end
+end
+
+load_crafted("workshop.lua", "workshop")
+load_crafted("rocket_parts.lua", "rocket_part")
 
 local ICON_SIZE = 32
 -- Ore textures are world-aligned sheets of this many cells per side
