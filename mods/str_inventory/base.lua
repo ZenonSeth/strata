@@ -405,6 +405,11 @@ local function settings_tab(player)
 		fs[#fs + 1] = "style_type[label;valign=top]"
 		fs[#fs + 1] = ("button[%g,%g;1.4,0.9;audio_%s_up;+%d]"):format(9.1, y, category.id, VOLUME_STEP)
 	end
+	local note_y = str_gui.CONTENT_Y + 0.3 + #str_audio.categories * SETTINGS_ROW_H + 0.3
+	fs[#fs + 1] = ("style_type[label;textcolor=%s]"):format(muted)
+	fs[#fs + 1] = ("label[%g,%g;%s]"):format(TABLE_X, note_y,
+		esc("Chat display settings can be configured with /config in chat."))
+	fs[#fs + 1] = ("style_type[label;textcolor=%s]"):format(str_gui.theme.text)
 	return table.concat(fs)
 end
 

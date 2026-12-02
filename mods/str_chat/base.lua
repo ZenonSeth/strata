@@ -1,0 +1,373 @@
+-- Custom chat display: hides the engine's top-left chat and shows recent
+-- messages in a HUD text element at bottom-left.
+-- Per-player settings (bg color, text color, user color, max messages,
+-- wrap width) live in mod storage and are editable with /config.
+local storage = core.get_mod_storage()
+
+local MAX_HISTORY = 50
+local CHAT_TIMEOUT = 30
+local CHAT_PREFIX = "chat:"
+
+local CHAR_WIDTH = 9
+local LINE_HEIGHT = 20
+local PADDING = {x = 8, y = 6}
+
+local DEFAULT_SETTINGS = {
+	bg_color = "#000000aa",
+	text_color = "#ffffff",
+	user_color = "#a9c9a4",
+	max_messages = 12,
+	wrap_width = 45,
+	font_scale = 1.0,
+}
+
+local cache = {} -- player_name -> settings table
+local messages = {} -- global history, newest last
+local text_huds = {} -- player_name -> hud id
+local bg_huds = {} -- player_name -> hud id
+local visible = false
+local hide_gen = 0
+
+local function hex_to_int(hex)
+	return tonumber(hex:sub(2), 16) or 0xFFFFFF
+end
+
+local function load_settings(player_name)
+	if not cache[player_name] then
+		local raw = storage:get_string(CHAT_PREFIX .. player_name)
+		local s = raw ~= "" and core.parse_json(raw) or {}
+		for k, v in pairs(DEFAULT_SETTINGS) do
+			if s[k] == nil then
+				s[k] = v
+			end
+		end
+		cache[player_name] = s
+	end
+	return cache[player_name]
+end
+
+local function save_settings(player_name)
+	storage:set_string(CHAT_PREFIX .. player_name, core.write_json(cache[player_name]))
+end
+
+local function forget_settings(player_name)
+	cache[player_name] = nil
+end
+
+-- Split text into lines of at most width chars, breaking on word boundaries;
+-- long words are forced to break.
+local function wrap_text(text, width)
+	width = width or DEFAULT_SETTINGS.wrap_width
+	local lines = {}
+	local line = ""
+	for word in text:gmatch("%S+") do
+		if #word > width then
+			if line ~= "" then
+				lines[#lines + 1] = line
+				line = ""
+			end
+			for i = 1, #word, width do
+				lines[#lines + 1] = word:sub(i, i + width - 1)
+			end
+		elseif line == "" then
+			line = word
+		elseif #line + 1 + #word <= width then
+			line = line .. " " .. word
+		else
+			lines[#lines + 1] = line
+			line = word
+		end
+	end
+	if line ~= "" then
+		lines[#lines + 1] = line
+	end
+	if #lines == 0 then
+		lines[1] = ""
+	end
+	return lines
+end
+
+local function format_message(entry, settings)
+	local text = entry.text or ""
+	if entry.name and entry.name ~= "" then
+		return core.get_color_escape_sequence(settings.user_color) .. entry.name
+			.. core.get_color_escape_sequence(settings.text_color) .. ": " .. text
+	end
+	return text
+end
+
+-- Build the wrapped, colorized label for one player using their own settings
+local function build_label(player)
+	local settings = load_settings(player:get_player_name())
+	local parts = {}
+	local start = math.max(1, #messages - settings.max_messages + 1)
+	for i = start, #messages do
+		for _, line in ipairs(wrap_text(format_message(messages[i], settings), settings.wrap_width)) do
+			parts[#parts + 1] = line
+		end
+	end
+	return table.concat(parts, "\n")
+end
+
+-- Estimate background size from the label (matches str_hud's CHAR_WIDTH/LINE_HEIGHT)
+local function bg_size(settings, label)
+	local scale = settings.font_scale or DEFAULT_SETTINGS.font_scale
+	local longest, lines = 0, 0
+	for line in (core.strip_colors(label) .. "\n"):gmatch("(.-)\n") do
+		longest = math.max(longest, #line)
+		lines = lines + 1
+	end
+	return {
+		w = math.max(math.ceil(longest * CHAR_WIDTH * scale) + 2 * PADDING.x, 40),
+		h = math.ceil(lines * LINE_HEIGHT * scale) + 2 * PADDING.y,
+	}
+end
+
+local function hide_player(player)
+	local name = player:get_player_name()
+	local tid = text_huds[name]
+	if tid then
+		player:hud_remove(tid)
+		text_huds[name] = nil
+	end
+	local bid = bg_huds[name]
+	if bid then
+		player:hud_remove(bid)
+		bg_huds[name] = nil
+	end
+end
+
+-- (Re)create the text + background HUD for a player
+local function refresh_player(player)
+	if not visible then
+		hide_player(player)
+		return
+	end
+	local name = player:get_player_name()
+	local settings = load_settings(name)
+	local scale = settings.font_scale or DEFAULT_SETTINGS.font_scale
+	local label = build_label(player)
+	local s = bg_size(settings, label)
+
+	local tid = text_huds[name]
+	if not tid then
+		tid = player:hud_add({
+			type = "text", position = {x = 0, y = 1}, z_index = 3,
+			offset = {x = 10 + PADDING.x, y = -10 - PADDING.y},
+			alignment = {x = 1, y = -1}, text = label,
+			number = hex_to_int(settings.text_color), size = {x = scale, y = 0}, style = 0,
+		})
+		text_huds[name] = tid
+	else
+		player:hud_change(tid, "text", label)
+		player:hud_change(tid, "number", hex_to_int(settings.text_color))
+		player:hud_change(tid, "size", {x = scale, y = 0})
+	end
+
+	local bid = bg_huds[name]
+	if not bid then
+		bid = player:hud_add({
+			type = "image", position = {x = 0, y = 1}, z_index = 0,
+			offset = {x = 10, y = -10}, alignment = {x = 1, y = -1},
+			text = "[fill:" .. s.w .. "x" .. s.h .. ":" .. settings.bg_color, scale = {x = 1, y = 1},
+		})
+		bg_huds[name] = bid
+	else
+		player:hud_change(bid, "text", "[fill:" .. s.w .. "x" .. s.h .. ":" .. settings.bg_color)
+		player:hud_change(bid, "offset", {x = 10, y = -10})
+	end
+end
+
+-- Push the (rebuilt) label to every player, using each player's own settings
+local function refresh_all()
+	for _, player in ipairs(core.get_connected_players()) do
+		refresh_player(player)
+	end
+end
+
+local function add_message(name, message)
+	messages[#messages + 1] = {name = name or "", text = message or ""}
+	while #messages > MAX_HISTORY do
+		table.remove(messages, 1)
+	end
+	visible = true
+	hide_gen = hide_gen + 1
+	local gen = hide_gen
+	refresh_all()
+	core.after(CHAT_TIMEOUT, function()
+		if hide_gen == gen then
+			visible = false
+			refresh_all()
+		end
+	end)
+end
+
+-- Player said something: echo it into our display. Do not return true, so the
+-- engine still relays the message to other players; only the display moves.
+core.register_on_chat_message(function(name, message)
+	add_message(name, message)
+end)
+
+core.register_on_joinplayer(function(player)
+	player:hud_set_flags({chat = false})
+	refresh_player(player)
+end)
+
+core.register_on_leaveplayer(function(player)
+	local name = player:get_player_name()
+	local tid = text_huds[name]
+	if tid then
+		player:hud_remove(tid)
+		text_huds[name] = nil
+	end
+	local bid = bg_huds[name]
+	if bid then
+		player:hud_remove(bid)
+		bg_huds[name] = nil
+	end
+	forget_settings(name)
+end)
+
+local FORMNAME = "str_chat:config"
+local FORM_W, FORM_H = 9.4, 9.35
+local FIELD_H = 0.75
+local ROW_H = 1.0
+
+local CONFIG_FIELDS = {
+	{key = "bg_color", label = "Background color", color = true},
+	{key = "text_color", label = "Text color", color = true},
+	{key = "user_color", label = "Username color", color = true},
+	{key = "max_messages", label = "Max messages"},
+	{key = "wrap_width", label = "Wrap width"},
+	{key = "font_scale", label = "Font scale"},
+}
+
+local function build_config_formspec(settings, status_text, status_color)
+	local esc = core.formspec_escape
+	local fs = {str_gui.header(FORM_W, FORM_H, "Chat Settings")}
+	fs[#fs + 1] = "style_type[label;valign=center]"
+	for i, spec in ipairs(CONFIG_FIELDS) do
+		local y = str_gui.CONTENT_Y + 0.1 + (i - 1) * ROW_H
+		local val = tostring(settings[spec.key])
+		fs[#fs + 1] = ("label[0.5,%g;3.6,%g;%s]"):format(y, FIELD_H, esc(spec.label))
+		fs[#fs + 1] = str_gui.input_bg(4.3, y, 3.6, FIELD_H)
+		fs[#fs + 1] = ("field[4.3,%g;3.6,%g;%s;;%s]"):format(y, FIELD_H, spec.key, esc(val))
+		fs[#fs + 1] = ("field_close_on_enter[%s;false]"):format(spec.key)
+		if spec.color then
+			fs[#fs + 1] = ("box[8.1,%g;0.8,%g;%s]"):format(y, FIELD_H, esc(val))
+		end
+	end
+	if status_text then
+		fs[#fs + 1] = ("label[0.5,7.35;8.4,0.55;%s]"):format(esc(core.colorize(status_color, status_text)))
+	end
+	fs[#fs + 1] = "style_type[label;valign=top]"
+	fs[#fs + 1] = "button[0.5,8.0;2.6,0.85;save;Save]"
+	fs[#fs + 1] = "button[3.4,8.0;2.6,0.85;reset;Reset]"
+	fs[#fs + 1] = "button_exit[6.3,8.0;2.6,0.85;close;Close]"
+	return table.concat(fs)
+end
+
+local function show_config_gui(name, status_text, status_color)
+	core.show_formspec(name, FORMNAME, build_config_formspec(load_settings(name), status_text, status_color))
+end
+
+core.register_on_player_receive_fields(function(player, formname, fields)
+	if formname ~= FORMNAME then
+		return
+	end
+	local name = player:get_player_name()
+	if fields.reset then
+		local settings = load_settings(name)
+		for k, v in pairs(DEFAULT_SETTINGS) do
+			settings[k] = v
+		end
+		save_settings(name)
+		refresh_player(player)
+		show_config_gui(name, "Reset to defaults.", str_gui.theme.equipped)
+		return true
+	end
+	if fields.save or fields.key_enter then
+		local settings = load_settings(name)
+		local updated = {}
+		for _, spec in ipairs(CONFIG_FIELDS) do
+			local raw = (fields[spec.key] or ""):trim()
+			if type(DEFAULT_SETTINGS[spec.key]) == "number" then
+				local n = tonumber(raw)
+				if not n or n <= 0 then
+					show_config_gui(name, spec.label .. " must be a positive number.", str_gui.theme.danger)
+					return true
+				end
+				updated[spec.key] = n
+			else
+				if raw == "" then
+					show_config_gui(name, spec.label .. " cannot be empty.", str_gui.theme.danger)
+					return true
+				end
+				updated[spec.key] = raw
+			end
+		end
+		for k, v in pairs(updated) do
+			settings[k] = v
+		end
+		save_settings(name)
+		refresh_player(player)
+		show_config_gui(name, "Saved.", str_gui.theme.equipped)
+		return true
+	end
+	return true
+end)
+
+core.register_chatcommand("config", {
+	params = "[<key> <value> | list]",
+	description = "Open chat settings GUI, or view/change settings from chat",
+	func = function(name, param)
+		local settings = load_settings(name)
+		param = param:trim()
+		if param == "" then
+			show_config_gui(name)
+			return true
+		end
+		if param == "list" then
+			local lines = {"Chat settings:"}
+			for k, v in pairs(settings) do
+				lines[#lines + 1] = "  " .. k .. " = " .. tostring(v)
+			end
+			lines[#lines + 1] = "Use /config to open the GUI, or /config <key> <value> to change one."
+			return true, table.concat(lines, "\n")
+		end
+		local key, value = param:match("^(%S+)%s*(.*)$")
+		key = key:lower()
+		value = value:trim()
+		if not DEFAULT_SETTINGS[key] then
+			return false, "Unknown setting '" .. key .. "'. Try: bg_color, text_color, user_color, max_messages, wrap_width, font_scale"
+		end
+		local default = DEFAULT_SETTINGS[key]
+		if type(default) == "number" then
+			local n = tonumber(value)
+			if not n or n <= 0 then
+				return false, key .. " must be a positive number"
+			end
+			settings[key] = n
+		else
+			if value == "" then
+				return false, "Usage: /config " .. key .. " <value>"
+			end
+			settings[key] = value
+		end
+		save_settings(name)
+		local player = core.get_player_by_name(name)
+		if player then
+			refresh_player(player)
+		end
+		return true, "Chat setting " .. key .. " set to " .. tostring(settings[key])
+	end,
+})
+
+-- System messages from other mods (or the game itself)
+function str_chat.send(name, text)
+	add_message(name, text)
+end
+
+function str_chat.send_all(text)
+	add_message("", text)
+end

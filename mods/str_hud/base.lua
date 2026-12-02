@@ -83,10 +83,29 @@ end
 local function create_text(player, def, label)
 	local ids = {}
 	local background
-	local right = def.align == "right"
-	local alignment = {x = right and -1 or 0, y = 0}
+	local halign = def.align
+	local halign_x
+	if halign == "right" then
+		halign_x = -1
+	elseif halign == "left" then
+		halign_x = 1
+	else
+		halign_x = 0 -- centre
+	end
+
+	local valign = def.valign
+	local valign_y
+	if valign == "top" then
+		valign_y = 1
+	elseif valign == "bottom" then
+		valign_y = -1
+	else
+		valign_y = 0 -- centre
+	end
+
+	local alignment = {x = halign_x, y = valign_y}
 	local text_offset = def.offset
-	if right and def.background then
+	if halign == "right" and def.background then
 		local padding = def.background.padding or DEFAULT_PADDING
 		text_offset = {x = def.offset.x - padding.x, y = def.offset.y}
 	end
