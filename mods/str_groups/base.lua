@@ -10,6 +10,8 @@ str_groups.BLOCKING = "str_blocking"
 -- Interior floors and counters that placed decoration can stand on
 str_groups.FLOOR = "str_floor"
 str_groups.COUNTER = "str_counter"
+-- Natural surface ground (grass, snow, sand) that rocket sites can be built on
+str_groups.SURFACE = "str_surface"
 
 -- Whether the node at pos is in group
 function str_groups.at(pos, group)

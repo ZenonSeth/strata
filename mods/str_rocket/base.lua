@@ -52,7 +52,10 @@ str_rocket.rocket_from = {
 	life_support = 1,
 }
 
--- Per-player state in mod storage: {site = placed site, support = placed launch workshop, support_built = true}
+-- Build stages, in order
+str_rocket.stages = dofile(str_rocket.modpath .. "/stages.lua")
+
+-- Per-player state in mod storage: {site = placed site, support = placed launch workshop, support_built = true, stages = {<name> = true, ...}}
 local cache = {}
 
 local function key(name)
@@ -72,6 +75,48 @@ function str_rocket.save(name)
 end
 
 str_rocket.data = data
+
+-- Active build state lives in player meta (frequent timer checks): {stage_index = N, started = timestamp}
+local BUILDING_META = "str_rocket:building"
+
+function str_rocket.building_get(player)
+	local raw = player:get_meta():get_string(BUILDING_META)
+	return raw ~= "" and core.parse_json(raw) or nil
+end
+
+function str_rocket.building_set(player, stage_index, started)
+	player:get_meta():set_string(BUILDING_META, core.write_json({stage_index = stage_index, started = started}))
+end
+
+function str_rocket.building_clear(player)
+	player:get_meta():set_string(BUILDING_META, "")
+end
+
+-- Whether this stage name is already complete (mod storage)
+function str_rocket.stage_completed(name, stage_name)
+	local d = data(name)
+	return d.stages and d.stages[stage_name] == true
+end
+
+-- Mark a stage complete (mod storage)
+function str_rocket.complete_stage(name, stage_name)
+	local d = data(name)
+	d.stages = d.stages or {}
+	d.stages[stage_name] = true
+	str_rocket.save(name)
+end
+
+-- Index (1-based) of the first incomplete stage, or #stages + 1 if all are done
+function str_rocket.current_stage_index(name)
+	local d = data(name)
+	d.stages = d.stages or {}
+	for i, stage in ipairs(str_rocket.stages) do
+		if not d.stages[stage.name] then
+			return i
+		end
+	end
+	return #str_rocket.stages + 1
+end
 
 local function holds(player, item)
 	for listname in pairs(player:get_inventory():get_lists()) do
@@ -108,10 +153,12 @@ str_transmissions.register_on_receive(function(name, id)
 	end
 end)
 
--- Puts back any missing fence node of the player's placed sites
-local function restore_sites(name)
+-- Puts back any missing node of the player's placed sites
+local function restore_sites(player)
+	local name = player:get_player_name()
+	str_rocket.apply_site(player)
 	for _, def in ipairs(BLUEPRINTS) do
-		local anchor = data(name)[def.kind]
+		local anchor = def.kind ~= "site" and data(name)[def.kind]
 		if anchor then
 			core.load_area(vector.offset(anchor, -2, -1, -2), vector.offset(anchor, 2, 1, 2))
 			local built = def.kind == "support" and data(name).support_built
@@ -122,7 +169,7 @@ end
 
 core.register_on_joinplayer(function(player)
 	unlock_recipes(player)
-	restore_sites(player:get_player_name())
+	restore_sites(player)
 end)
 
 core.register_on_leaveplayer(function(player)

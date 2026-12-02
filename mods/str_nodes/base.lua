@@ -266,14 +266,14 @@ for _, t in ipairs(SURFACE_TYPES) do
 	core.register_node("str_nodes:surface_" .. t.name .. "_back", {
 		description = t.description .. " (backdrop)",
 		tiles = {world_tile(top, TOP_SCALE)},
-		groups = str_utils.get_common_groups({not_in_creative_inventory = 1}),
+		groups = str_utils.get_common_groups({not_in_creative_inventory = 1, [str_groups.SURFACE] = 1}),
 		str_tier = strata[1].tier,
 		str_hardness = tier_hardness(strata[1].tier),
 	})
 	core.register_node("str_nodes:surface_" .. t.name, {
 		description = t.description,
 		tiles = {world_tile(top, TOP_SCALE), rock_tile(1), side_tile, side_tile, side_tile, side_tile},
-		groups = str_utils.get_common_groups({not_in_creative_inventory = 1}),
+		groups = str_utils.get_common_groups({not_in_creative_inventory = 1, [str_groups.SURFACE] = 1}),
 		str_tier = strata[1].tier,
 		str_hardness = tier_hardness(strata[1].tier),
 	})

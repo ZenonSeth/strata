@@ -129,9 +129,37 @@ for kind, footprint in pairs(FOOTPRINTS) do
 				sides[side], any = true, true
 			end
 		end
-		cell_nodes[kind][i] = any and register_fence(sides, kind == "support" and str_rocket.SITE_INTERACT or nil) or INNER
+		str_rocket.SITE_BUILD_INTERACT = "rocket_site_build"
+	local interact = kind == "support" and str_rocket.SITE_INTERACT or kind == "site" and str_rocket.SITE_BUILD_INTERACT or nil
+	cell_nodes[kind][i] = any and register_fence(sides, interact) or INNER
 	end
 end
+
+-- Whether pos is a cell of the player's own placed rocket site (3x3 around d.site)
+local function site_owns(player, pos)
+	local name = player:get_player_name()
+	local d = str_rocket.data(name)
+	local anchor = d.site
+	if not anchor then
+		return false
+	end
+	return pos.y == anchor.y and math.abs(pos.x - anchor.x) <= 1 and math.abs(pos.z - anchor.z) <= 1
+end
+
+-- Opens the stage-build window for the player's rocket site at pos
+local function open_build_window(player, pos)
+	local name = player:get_player_name()
+	if not site_owns(player, pos) then
+		str_utils.show_popup(name, "This rocket site belongs to someone else", 2, true)
+		return
+	end
+	core.show_formspec(name, "str_rocket:site_build", str_rocket.site_build_form(player))
+end
+
+str_interact.register(str_rocket.SITE_BUILD_INTERACT, {
+	label = "Build rocket site",
+	on_use = open_build_window,
+})
 
 local function cells(kind, anchor)
 	local out = {}
@@ -142,8 +170,7 @@ local function cells(kind, anchor)
 end
 
 local function is_ground(name)
-	local def = core.registered_nodes[name]
-	return def ~= nil and def.walkable and def.is_ground_content ~= false and (def.liquidtype or "none") == "none"
+	return core.get_item_group(name, str_groups.SURFACE) > 0
 end
 
 -- Air, or a plant the site may cover
