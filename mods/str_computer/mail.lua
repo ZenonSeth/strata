@@ -4,7 +4,7 @@ local esc = core.formspec_escape
 local limits = str_utils.constants.mail
 
 local MARGIN, WIDTH, HEIGHT = computer.MARGIN, computer.WIDTH, computer.HEIGHT
-local TAB_Y, TAB_W, TAB_H = 1.15, 2.5, 0.6
+local TAB_Y, TAB_W, TAB_H = computer.TAB_Y, 2.5, computer.TAB_H
 local LIST_Y, LIST_H, HEADER_H = TAB_Y + TAB_H + 0.2, 4.2, 0.7
 local META_Y = LIST_Y + LIST_H + 0.4
 local BODY_Y, BODY_H = META_Y + 0.9, 3.0
@@ -64,13 +64,8 @@ local function list_elements(items, selected, folder)
 	})
 end
 
--- The active tab is a solid block with dark text and does nothing when clicked
 local function tab(x, name, text, active)
-	if not active then
-		return computer.button(x, TAB_Y, TAB_W, TAB_H, name, text)
-	end
-	return ("image[%g,%g;%g,%g;%s]"):format(x, TAB_Y, TAB_W, TAB_H, fill(colors.frame))
-		.. ("label[%g,%g;%s]"):format(x + 0.3, TAB_Y + TAB_H / 2, esc(core.colorize(colors.bg, text)))
+	return computer.tab(x, TAB_W, name, text, active)
 end
 
 local function message_line(state)

@@ -9,6 +9,11 @@ local SAVE_INTERVAL = 30
 local RECENT_COUNT = 5
 
 str_playtime.ENDINGS = {debt = true, rocket = true}
+-- Display order and names of the endings
+str_playtime.ENDING_LIST = {
+	{id = "debt", name = "Corporate Ending"},
+	{id = "rocket", name = "True Ending"},
+}
 
 local SHOW_KEY = "str_playtime:show"
 
@@ -113,12 +118,40 @@ local function ending_records(records, id)
 	return rec
 end
 
+-- ending id -> player name -> {seconds, at}: every player's best, read from storage on first use
+local bests
+
+local function load_bests()
+	if bests then
+		return bests
+	end
+	bests = {}
+	for id in pairs(str_playtime.ENDINGS) do
+		bests[id] = {}
+	end
+	local prefix = records_key("")
+	for _, k in ipairs(storage:get_keys()) do
+		if k:sub(1, #prefix) == prefix then
+			local name = k:sub(#prefix + 1)
+			local records = load_records(name)
+			for id in pairs(str_playtime.ENDINGS) do
+				local best = ending_records(records, id).best
+				if best then
+					bests[id][name] = {seconds = tonumber(best.seconds), at = tonumber(best.at)}
+				end
+			end
+		end
+	end
+	return bests
+end
+
 local function add_completion(name, id, seconds)
 	local records = load_records(name)
 	local rec = ending_records(records, id)
 	local entry = {seconds = seconds, at = os.time()}
 	if not rec.best or seconds < rec.best.seconds then
 		rec.best = entry
+		load_bests()[id][name] = {seconds = seconds, at = entry.at}
 	end
 	table.insert(rec.recent, 1, entry)
 	for i = #rec.recent, RECENT_COUNT + 1, -1 do
@@ -152,6 +185,24 @@ function str_playtime.get_recent(name, id)
 			list[#list + 1] = {seconds = tonumber(entry.seconds), at = tonumber(entry.at)}
 		end
 	end
+	return list
+end
+
+-- Every player's best completion of the ending as a list of {name, seconds, at}, fastest first;
+-- an equal time reached earlier ranks higher
+function str_playtime.get_leaderboard(id)
+	local list = {}
+	for name, best in pairs(load_bests()[id] or {}) do
+		list[#list + 1] = {name = name, seconds = best.seconds, at = best.at}
+	end
+	table.sort(list, function(a, b)
+		if a.seconds ~= b.seconds then
+			return a.seconds < b.seconds
+		elseif a.at ~= b.at then
+			return a.at < b.at
+		end
+		return a.name < b.name
+	end)
 	return list
 end
 
