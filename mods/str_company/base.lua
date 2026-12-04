@@ -767,6 +767,7 @@ local function sell(player, item, count, store)
 	local removed = def and store.remove(player, item, count) or 0
 	if removed > 0 then
 		resources.add_credits(player, removed * def.price)
+		str_stats.add_earned(player:get_player_name(), removed * def.price)
 		str_transmissions.count_relic(player:get_player_name(), item, "sold", removed)
 		record_sale(player, item, removed)
 	end

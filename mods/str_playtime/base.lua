@@ -155,10 +155,20 @@ function str_playtime.get_recent(name, id)
 	return list
 end
 
+local reset_listeners = {}
+
+-- fn(name) after a new run starts through reset
+function str_playtime.register_on_reset(fn)
+	reset_listeners[#reset_listeners + 1] = fn
+end
+
 -- Starts a new tracked run at zero; an untracked player becomes tracked
 function str_playtime.reset(name)
 	cache[name] = fresh_run()
 	save(name)
+	for _, fn in ipairs(reset_listeners) do
+		fn(name)
+	end
 end
 
 -- Per-player setting: play time shown on the HUD (off by default)

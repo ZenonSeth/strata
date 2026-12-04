@@ -59,6 +59,7 @@ end
 function str_gas.explode(player, pos)
 	str_audio.sfx.play("gas_blast", {pos = pos})
 	spawn_burst(pos)
+	str_stats.add(player:get_player_name(), "gas", 1)
 	local tier = str_machine.stats.get(player).drill_tier
 	for dx = -1, 1 do
 		for dy = -1, 1 do

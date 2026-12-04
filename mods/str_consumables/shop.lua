@@ -115,6 +115,7 @@ function str_consumables.sell(player)
 	inv:set_size(SELL_LIST, SELL_SLOTS)
 	if value > 0 then
 		resources.add_credits(player, value)
+		str_stats.add_earned(player:get_player_name(), value)
 	end
 	return value
 end

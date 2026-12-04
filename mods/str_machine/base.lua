@@ -249,6 +249,32 @@ function str_machine.notify_dig(player, pos, node_name, method)
 	end
 end
 
+local collect_listeners = {}
+
+-- fn(player, item, count) when items from the world (nodes, liquids, trees, piles) go into the hold
+function str_machine.register_on_collect(fn)
+	collect_listeners[#collect_listeners + 1] = fn
+end
+
+-- Puts up to count of a world item in the hold and announces it; returns how many went in
+local function collect(player, item, count)
+	local added = cargo.add(player, item, count)
+	cargo.announce(player, item, added)
+	if added > 0 then
+		for _, fn in ipairs(collect_listeners) do
+			fn(player, item, added)
+		end
+	end
+	return added
+end
+
+local destroy_listeners = {}
+
+-- fn(player) when the machine is destroyed
+function str_machine.register_on_destroy(fn)
+	destroy_listeners[#destroy_listeners + 1] = fn
+end
+
 -- Collision box: narrower than a node, bottom on the node center line below
 local HALF_WIDTH = 0.3
 local BOX_BOTTOM = -0.5
@@ -533,8 +559,7 @@ local function take_node(pos, player, blasted)
 	str_machine.notify_dig(player, pos, node_name, blasted and "blast" or "drill")
 	if item and not blasted then
 		local yield = def.str_yield or 1
-		local added = cargo.add(player, item, yield)
-		cargo.announce(player, item, added)
+		local added = collect(player, item, yield)
 		str_piles.drop(pos, item, yield - added)
 		if added < yield or cargo.volume(player) >= stats.get(player).cargo_capacity - 1e-6 then
 			str_utils.show_popup(player:get_player_name(), "CARGO FULL!", 2, false,
@@ -563,7 +588,7 @@ local function collect_liquid(session, player, cell, def)
 	end
 	session.liquid_full_cell = nil
 	core.remove_node(cell)
-	cargo.announce(player, def.str_material, cargo.add(player, def.str_material, yield))
+	collect(player, def.str_material, yield)
 	local dps = def.damage_per_second or 0
 	if dps > 0 then
 		local seconds = LIQUID.collect_exposure
@@ -612,7 +637,7 @@ local function fell_tree(pos, player)
 		str_audio.sfx.play("dug_" .. kind, {player = player})
 	end
 	for item, range in pairs(def.str_fell_yield or {}) do
-		cargo.announce(player, item, cargo.add(player, item, math.random(range[1], range[2])))
+		collect(player, item, math.random(range[1], range[2]))
 	end
 	return true
 end
@@ -1463,9 +1488,7 @@ local function vehicle_step(player, dtime)
 	if not session.pile_cell or not vector.equals(cell, session.pile_cell) then
 		session.pile_cell = cell
 		str_piles.collect(cell, function(item, count)
-			local added = cargo.add(player, item, count)
-			cargo.announce(player, item, added)
-			return added
+			return collect(player, item, count)
 		end)
 	end
 	if not session.shift and not session.surface then
@@ -1615,6 +1638,9 @@ function str_machine.destroy(player)
 	if player:get_meta():get_string(DEATH_MAIL_KEY) == "" then
 		player:get_meta():set_string(DEATH_MAIL_KEY, "1")
 		str_mail.send_story(name, "jim_death")
+	end
+	for _, fn in ipairs(destroy_listeners) do
+		fn(player)
 	end
 	-- The penalty is applied at once so it survives leaving during the death screen
 	cargo.clear(player)
