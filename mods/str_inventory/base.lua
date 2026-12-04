@@ -405,9 +405,20 @@ local function settings_tab(player)
 		fs[#fs + 1] = "style_type[label;valign=top]"
 		fs[#fs + 1] = ("button[%g,%g;1.4,0.9;audio_%s_up;+%d]"):format(9.1, y, category.id, VOLUME_STEP)
 	end
-	local note_y = str_gui.CONTENT_Y + 0.3 + #str_audio.categories * SETTINGS_ROW_H + 0.3
+	local y = str_gui.CONTENT_Y + 0.3 + #str_audio.categories * SETTINGS_ROW_H
+	local show = str_playtime.show_enabled(player)
+	fs[#fs + 1] = "style_type[label;valign=center]"
+	fs[#fs + 1] = ("label[%g,%g;3,0.9;%s]"):format(TABLE_X, y, esc("Play time"))
+	fs[#fs + 1] = "style_type[label;valign=top]"
+	fs[#fs + 1] = ("button[%g,%g;1.6,0.9;playtime_toggle;%s]"):format(3.6, y, show and "On" or "Off")
+	local note_y = y + SETTINGS_ROW_H - 0.1
 	fs[#fs + 1] = ("style_type[label;textcolor=%s]"):format(muted)
-	fs[#fs + 1] = ("label[%g,%g;%s]"):format(TABLE_X, note_y,
+	if not str_playtime.is_tracked(player:get_player_name()) then
+		fs[#fs + 1] = ("label[%g,%g;%s]"):format(TABLE_X, note_y,
+			esc("Play time is tentative: this save predates play time tracking."))
+		note_y = note_y + 0.6
+	end
+	fs[#fs + 1] = ("label[%g,%g;%s]"):format(TABLE_X, note_y + 0.3,
 		esc("Chat display settings can be configured with /config in chat."))
 	fs[#fs + 1] = ("style_type[label;textcolor=%s]"):format(str_gui.theme.text)
 	return table.concat(fs)
@@ -611,6 +622,11 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 			refresh(player)
 			return
 		end
+	end
+	if fields.playtime_toggle then
+		str_playtime.set_show(player, not str_playtime.show_enabled(player))
+		refresh(player)
+		return
 	end
 	local analysis = (fields.transmission_log or ""):match("^action:analysis_(%d+)$")
 	if analysis then

@@ -64,12 +64,34 @@ str_hud.register_text(CREDITS_HUD, {
 	align = "right", mono = true,
 })
 
+local PLAYTIME_REFRESH = 1
+
 local function show_credits(player)
-	str_hud.set_text(player, CREDITS_HUD, res.format_credits(res.get_credits(player)) .. " credits")
+	local text = res.format_credits(res.get_credits(player)) .. " credits"
+	local seconds = str_playtime.show_enabled(player) and str_playtime.get_display(player:get_player_name())
+	if seconds then
+		text = str_playtime.format(seconds) .. "   " .. text
+	end
+	str_hud.set_text(player, CREDITS_HUD, text)
 end
 
 res.register_on_change(show_credits)
+str_playtime.register_on_show_change(show_credits)
 core.register_on_joinplayer(show_credits)
+
+local since_refresh = 0
+core.register_globalstep(function(dtime)
+	since_refresh = since_refresh + dtime
+	if since_refresh < PLAYTIME_REFRESH then
+		return
+	end
+	since_refresh = 0
+	for _, player in ipairs(core.get_connected_players()) do
+		if str_playtime.show_enabled(player) then
+			show_credits(player)
+		end
+	end
+end)
 
 local GAIN_HUD = "str_player_resources:gain"
 local GAIN_SECONDS = 5
