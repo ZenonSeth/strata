@@ -83,7 +83,6 @@ return {
 	colors = {hull = "#b85450", fuel = "#4f9a60", cargo = "#b8923a", heat = "#e07a20"},
 	-- kinds of interior node use; nodes are tagged with one, game logic listens for it
 	interact = {
-		upgrade = "upgrade",
 		refuel = "refuel",
 		repair = "repair",
 		warehouse = "warehouse",

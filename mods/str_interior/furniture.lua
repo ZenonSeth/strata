@@ -98,59 +98,7 @@ str_interior.register_node("shop_pegboard", {
 	tiles = {"str_interior_shop_pegboard.png"},
 })
 
--- Upgrade station, 2x2 placed by hand: a steel bench with a cabinet (bottom row), a gantry with a lens
--- over a scan pad and a screen (top row). Any of the four nodes triggers the upgrade listeners
 local USE = str_utils.constants.interact
-
-register_box("shop_upgrade_bl", "Upgrade station (bottom left)", "str_interior_shop_upgrade_bl", {
-	{-16/32, 12/32, -16/32, 16/32, 16/32, 16/32},
-	{-16/32, -16/32, -15/32, -12/32, 12/32, -11/32},
-	{-16/32, -16/32, 11/32, -12/32, 12/32, 15/32},
-	{-16/32, 8/32, -11/32, -12/32, 12/32, 11/32},
-	{-16/32, -16/32, -11/32, -12/32, -12/32, 11/32},
-	{-4/32, -16/32, -10/32, 16/32, 12/32, 16/32},
-}, {
-	use = USE.upgrade,
-	-- spans the right half too, so the whole bench is easy to point at
-	selection_box = {type = "fixed", fixed = {-16/32, -16/32, -16/32, 48/32, 16/32, 16/32}},
-})
-
-register_box("shop_upgrade_br", "Upgrade station (bottom right)", "str_interior_shop_upgrade_br", {
-	{-16/32, 12/32, -16/32, 16/32, 16/32, 16/32},
-	{12/32, -16/32, -15/32, 16/32, 12/32, -11/32},
-	{12/32, -16/32, 11/32, 16/32, 12/32, 15/32},
-	{12/32, 8/32, -11/32, 16/32, 12/32, 11/32},
-	{12/32, -16/32, -11/32, 16/32, -12/32, 11/32},
-	{-16/32, -16/32, -10/32, 4/32, 12/32, 16/32},
-}, {
-	use = USE.upgrade,
-	selection_box = {type = "fixed", fixed = {-15/32, -15/32, -15/32, 15/32, 15/32, 15/32}},
-})
-
-register_box("shop_upgrade_tl", "Upgrade station (top left)", "str_interior_shop_upgrade_tl", {
-	{-10/32, -7/32, 10/32, 16/32, 14/32, 14/32},
-	{-2/32, -16/32, 10/32, 2/32, -7/32, 14/32},
-	{6/32, -16/32, 2/32, 10/32, 8/32, 6/32},
-	{6/32, 5/32, 2/32, 16/32, 8/32, 6/32},
-	{12/32, -3/32, 0, 16/32, 5/32, 8/32},
-	{13/32, -5/32, 1/32, 16/32, -3/32, 7/32},
-	{6/32, -16/32, -2/32, 16/32, -14/32, 10/32},
-}, {
-	use = USE.upgrade,
-	light_source = 5,
-	-- one solid box over both top halves, so the gaps under the gantry still point at it
-	selection_box = {type = "fixed", fixed = {-10/32, -16/32, -3/32, 42/32, 14/32, 14/32}},
-})
-
-register_box("shop_upgrade_tr", "Upgrade station (top right)", "str_interior_shop_upgrade_tr", {
-	{-16/32, -7/32, 10/32, 10/32, 14/32, 14/32},
-	{-2/32, -16/32, 10/32, 2/32, -7/32, 14/32},
-	{-10/32, -16/32, 2/32, -6/32, 8/32, 6/32},
-	{-16/32, 5/32, 2/32, -6/32, 8/32, 6/32},
-	{-16/32, -3/32, 0, -12/32, 5/32, 8/32},
-	{-16/32, -5/32, 1/32, -13/32, -3/32, 7/32},
-	{-16/32, -16/32, -2/32, -6/32, -14/32, 10/32},
-}, {use = USE.upgrade, light_source = 5})
 
 -- Refuel pump, 1 wide and 2 tall placed by hand (base, then top on it): hazard plinth, yellow body, display
 -- head and a nozzle on a hose at the right side. Either node triggers the refuel listeners

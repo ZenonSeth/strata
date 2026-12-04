@@ -47,10 +47,11 @@ local function cell_positions(anchor, variant, param2)
 	return list
 end
 
--- Free cells, each standing on the variant's support
+-- Free cells, the bottom row standing on the variant's support
 local function fits(anchor, variant, param2)
-	for _, pos in ipairs(cell_positions(anchor, variant, param2)) do
-		if not is_free(pos) or not str_groups.at(vector.offset(pos, 0, -1, 0), variant.support) then
+	for i, pos in ipairs(cell_positions(anchor, variant, param2)) do
+		local bottom = variant.cells[i].offset.y == 0
+		if not is_free(pos) or bottom and not str_groups.at(vector.offset(pos, 0, -1, 0), variant.support) then
 			return false
 		end
 	end
@@ -251,10 +252,10 @@ local function punch_pick_up(pos, _, puncher)
 	end
 end
 
-local function tiles(node, tint)
+local function tiles(prefix, tint)
 	local list = {}
 	for i, face in ipairs(FACES) do
-		list[i] = "str_furnish_" .. node .. "_" .. face .. ".png" .. (tint or "")
+		list[i] = prefix .. "_" .. face .. ".png" .. (tint or "")
 	end
 	return list
 end
@@ -263,30 +264,35 @@ local function fixed(boxes)
 	return boxes and {type = "fixed", fixed = boxes}
 end
 
--- def: {description, info, material ("metal" or "wood": footstep, place and pick-up sounds), from = {material = amount}, image, item (default "str_furnish:<name>"),
--- prompt (default description), station (made there instead of Create Items, so no blueprint),
+-- def: {description, info, material ("metal" or "wood": footstep, place and pick-up sounds), from = {material = amount}, image,
+-- item (default "<mod>:<name>"; nodes are "<mod>:<node>", mod being the registering one),
+-- prompt (default description), station (made there instead of Create Items, so no blueprint), craft = false (never made),
+-- default_spot = {pos (from the interior origin), param2}: placed there in each fresh interior while the player has none,
 -- use (fn(player, pos, node) on right-click for a piece without a window),
 -- window (fn(player, pos) shown on right-click; such a piece is picked up from its window, others by sneak + punch), variants = {{id, support = group,
--- cells = {{node, offset, boxes, selection, collision, pointable}, ...}}, ...}}.
--- The first cell of each variant must be at offset 0,0,0. Cell textures: str_furnish_<node>_<face>.png
+-- cells = {{node, offset, boxes, selection, collision, pointable, light_source, texture}, ...}}, ...}}.
+-- The first cell of each variant must be at offset 0,0,0; cells above the bottom row need no support.
+-- Cell textures: <texture>_<face>.png, texture defaulting to str_furnish_<node>
 function str_furnish.register_piece(name, def)
 	assert(def.material == "metal" or def.material == "wood", "str_furnish: piece needs material metal or wood")
+	local mod = core.get_current_modname()
 	local piece = {
 		name = name, material = def.material, description = def.description, info = def.info, from = def.from,
-		item = def.item or "str_furnish:" .. name, variants = def.variants, station = def.station,
-		window = def.window, use = def.use,
+		item = def.item or mod .. ":" .. name, variants = def.variants, station = def.station,
+		window = def.window, use = def.use, default_spot = def.default_spot,
 	}
 	str_furnish.pieces[name] = piece
 	str_furnish.list[#str_furnish.list + 1] = piece
 	str_furnish.by_item[piece.item] = piece
-	if not def.station then
+	if not def.station and def.craft ~= false then
 		piece.recipe = str_recipes.add_item_recipe({name = name, description = def.description, from = def.from})
 	end
 
 	for _, variant in ipairs(def.variants) do
 		assert(vector.equals(variant.cells[1].offset, vector.zero()), "str_furnish: anchor cell must be at 0,0,0")
 		for i, cell in ipairs(variant.cells) do
-			cell.name = "str_furnish:" .. cell.node
+			cell.name = mod .. ":" .. cell.node
+			local texture = cell.texture or "str_furnish_" .. cell.node
 			cell.bad = cell.name .. "_bad"
 			cell.good = cell.name .. "_good"
 			local node = {
@@ -294,11 +300,12 @@ function str_furnish.register_piece(name, def)
 				drawtype = "nodebox",
 				paramtype = "light",
 				paramtype2 = "4dir",
-				tiles = tiles(cell.node),
+				tiles = tiles(texture),
 				node_box = fixed(cell.boxes),
 				selection_box = fixed(cell.selection),
 				collision_box = fixed(cell.collision),
 				pointable = cell.pointable,
+				light_source = cell.light_source,
 				groups = {not_in_creative_inventory = 1},
 				is_ground_content = false,
 				sunlight_propagates = true,
@@ -332,7 +339,7 @@ function str_furnish.register_piece(name, def)
 					drawtype = "nodebox",
 					paramtype = "light",
 					paramtype2 = "4dir",
-					tiles = tiles(cell.node, tint),
+					tiles = tiles(texture, tint),
 					node_box = fixed(cell.boxes),
 					groups = {not_in_creative_inventory = 1},
 					pointable = false,
@@ -350,8 +357,48 @@ function str_furnish.register_piece(name, def)
 		inventory_image = def.image,
 		groups = {[str_groups.FOOT_ITEM] = 1},
 		pointabilities = str_furnish.POINTABILITIES,
-		stack_max = 10,
+		stack_max = def.default_spot and 1 or 10,
 		on_place = place,
 		on_drop = function(itemstack) return itemstack end,
 	})
 end
+
+-- Whether the player holds the item in any inventory list or has it waiting to be given back
+local function holds(player, item)
+	local inv = player:get_inventory()
+	for listname in pairs(inv:get_lists()) do
+		if inv:contains_item(listname, item) then
+			return true
+		end
+	end
+	for _, entry in ipairs(load_pending(player:get_player_name())) do
+		if ItemStack(entry):get_name() == item then
+			return true
+		end
+	end
+	return false
+end
+
+-- Runs after str_interior_storage has restored placed pieces; the default copy is not saved, so it stays clean
+str_start.register_on_interior_placed(function(player_name, origin, last)
+	local player = core.get_player_by_name(player_name)
+	if not player then
+		return
+	end
+	for _, piece in ipairs(str_furnish.list) do
+		local spot = piece.default_spot
+		local anchors = {}
+		for _, variant in ipairs(spot and piece.variants or {}) do
+			anchors[#anchors + 1] = variant.cells[1].name
+		end
+		if spot and #core.find_nodes_in_area(origin, last, anchors) == 0 and not holds(player, piece.item) then
+			local anchor = vector.add(origin, spot.pos)
+			local variant = piece.variants[1]
+			if fits(anchor, variant, spot.param2) then
+				set_cells(anchor, variant, spot.param2)
+			else
+				give_back(player_name, piece.item)
+			end
+		end
+	end
+end)

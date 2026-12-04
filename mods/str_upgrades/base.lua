@@ -307,7 +307,7 @@ for _, def in ipairs(str_machine.hull_slots.items) do
 		info = def.info}
 end
 for _, def in ipairs(str_furnish.list) do
-	if not def.station then
+	if def.recipe then
 		CRAFTABLES[#CRAFTABLES + 1] = {name = def.name, category = "handheld", item = def.item,
 			description = def.description, count = 1, from = def.from, recipes = {def.recipe}, info = def.info}
 	end
@@ -688,6 +688,9 @@ local function hull_upgrades_tab(player)
 	return table.concat(fs)
 end
 
+-- player name -> pos of the clicked station cell
+local open_at = {}
+
 local function build(player)
 	local name = player:get_player_name()
 	local tab = selected_tab[name] or TABS[1].id
@@ -703,6 +706,9 @@ local function build(player)
 			bg = "str_upgrades_tab_bg.png", bg_selected = "str_upgrades_tab_bg_sel.png",
 		}),
 	}
+	if open_at[name] and str_furnish.owned_piece(open_at[name], player) then
+		fs[#fs + 1] = str_furnish.pick_up_button(WIDTH)
+	end
 	if tab == "color" then
 		fs[#fs + 1] = color_tab(player)
 	elseif tab == "items" then
@@ -720,6 +726,12 @@ function str_upgrades.show(player_name)
 	if player then
 		core.show_formspec(player_name, FORMNAME, build(player))
 	end
+end
+
+-- Opened from the station at pos, which its Pick up button takes away
+function str_upgrades.show_at(player, pos)
+	open_at[player:get_player_name()] = vector.copy(pos)
+	str_upgrades.show(player:get_player_name())
 end
 
 str_audio.sfx.register("upgrade_bolt", {sound = "str_upgrades_bolt", gain = 0.4})
@@ -839,6 +851,15 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		grid_scroll[name][selected_tab[name] or TABS[1].id] = scroll
 	end
 	if fields.quit then
+		open_at[player:get_player_name()] = nil
+		return
+	end
+	if fields.pick_up then
+		local name, pos = player:get_player_name(), open_at[player:get_player_name()]
+		if pos and str_furnish.pick_up(pos, player) then
+			open_at[name] = nil
+			core.close_formspec(name, FORMNAME)
+		end
 		return
 	end
 	local tab = str_gui.tab_clicked(fields)
@@ -927,6 +948,5 @@ core.register_on_leaveplayer(function(player)
 	selected_part[player:get_player_name()] = nil
 	bench_page[player:get_player_name()] = nil
 	hotbar_view[player:get_player_name()] = nil
+	open_at[player:get_player_name()] = nil
 end)
-
-str_interior.register_on_use(str_utils.constants.interact.upgrade, str_upgrades.show)

@@ -8,7 +8,6 @@ for material, names in pairs({
 	metal = {
 		"shop_floor_grate", "shop_ceiling", "shop_ceiling_plain",
 		"shop_sink", "shop_drum", "shop_terminal",
-		"shop_upgrade_bl", "shop_upgrade_br", "shop_upgrade_tl", "shop_upgrade_tr",
 		"shop_refuel_base", "shop_refuel_top", "shop_repair_base", "shop_repair_top",
 	},
 	wood = {
@@ -63,7 +62,8 @@ local function world_aligned(name, description, texture, extra)
 end
 
 local FLOOR = {groups = {[str_groups.FLOOR] = 1}}
-world_aligned("shop_floor", "Shop floor (concrete)", "str_interior_shop_floor", FLOOR)
+world_aligned("shop_floor", "Shop floor (concrete)", "str_interior_shop_floor",
+	{groups = {[str_groups.FLOOR] = 1, [str_groups.SHOP_FLOOR] = 1}})
 -- Marks where the player arrives; facing in param2 (schematics keep it, not metadata)
 world_aligned("shop_floor_spawn", "Shop floor (player spawn)", "str_interior_shop_floor", {paramtype2 = "4dir"})
 -- Grate: dark inner cube 1/16 in, a 1/16 deep shell of bars around it with 4x4 holes per face.

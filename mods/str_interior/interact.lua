@@ -49,7 +49,6 @@ end
 
 -- Pointing at a tagged node (or one with a _str_prompt) on foot shows its prompt in the lower middle of the screen
 local PROMPTS = {
-	upgrade = "Upgrades",
 	refuel = "Refuel",
 	repair = "Repair",
 	warehouse = "Storage",

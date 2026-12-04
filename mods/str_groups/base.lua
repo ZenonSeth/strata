@@ -10,6 +10,8 @@ str_groups.BLOCKING = "str_blocking"
 -- Interior floors and counters that placed decoration can stand on
 str_groups.FLOOR = "str_floor"
 str_groups.COUNTER = "str_counter"
+-- The workshop's concrete floor only (no grate, no home floor)
+str_groups.SHOP_FLOOR = "str_shop_floor"
 -- Natural surface ground (grass, snow, sand) that rocket sites can be built on
 str_groups.SURFACE = "str_surface"
 
