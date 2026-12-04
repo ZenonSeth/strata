@@ -105,6 +105,11 @@ local MAX_FALL_SPEED = str_utils.constants.max_fall_speed
 local HOVER_SPEED = 2
 local HOVER_FUEL_MULT = 1.25
 local LIQUID = str_utils.constants.liquid
+local THIN_AIR = str_utils.constants.thin_air
+
+local function thin_air_mult(y)
+	return math.max(0, math.min(1, (THIN_AIR.end_y - y) / (THIN_AIR.end_y - THIN_AIR.start_y)))
+end
 -- Easing onto the dig row/column
 local ALIGN_SPEED = 3
 local ALIGN_RATE = 10
@@ -753,7 +758,9 @@ local function control_step(session, player, pos, control, dtime)
 	elseif control.left ~= control.right then
 		burn_fuel(player, 1, dtime)
 	end
-	local thrust_accel = THRUST_ACCEL / (1 + RATED_DRAG * cargo.weight(player) / my_stats.thrust_rating)
+	local air = thin_air_mult(pos.y)
+	top_thrust = top_thrust * air
+	local thrust_accel = air * THRUST_ACCEL / (1 + RATED_DRAG * cargo.weight(player) / my_stats.thrust_rating)
 	if hovering then
 		local target_vy = ((control.up and 1 or 0) - (control.down and 1 or 0)) * HOVER_SPEED
 		-- Thrust pushes up, gravity alone pulls down; either stops exactly at the target speed
@@ -1074,7 +1081,9 @@ local function surface_step(session, player, pos, control, dtime)
 	elseif ix ~= 0 or iz ~= 0 then
 		burn_fuel(player, 1, dtime)
 	end
-	local thrust_accel = THRUST_ACCEL / (1 + RATED_DRAG * cargo.weight(player) / my_stats.thrust_rating)
+	local air = thin_air_mult(pos.y)
+	top_thrust = top_thrust * air
+	local thrust_accel = air * THRUST_ACCEL / (1 + RATED_DRAG * cargo.weight(player) / my_stats.thrust_rating)
 	if hovering then
 		local target_vy = jump and HOVER_SPEED or 0
 		if vel.y <= target_vy then

@@ -36,6 +36,9 @@ return {
 	-- Machine in any liquid: sideways speed multiplier, climb top speed as a fraction of thrust, terminal fall speed (nodes/s);
 	-- collecting a damaging source (lava) counts as collect_exposure seconds in it
 	liquid = {speed_mult = 0.5, climb_speed_mult = 0.1, max_fall_speed = 4, collect_exposure = 1},
+	-- Thin air: machine thrust (accel and top climb speed) falls linearly from full at start_y to none at
+	-- end_y (the engine's default cloud height), so the climb tops out where thrust no longer beats gravity
+	thin_air = {start_y = 20, end_y = 120},
 	-- Gas pockets (str_gas): depths in unscaled metres like strata.lua. The chance per drilled stratum node ramps
 	-- from 0 at start_depth to max_chance at world_depth as max_chance * t^chance_power; damage grows linearly to damage * max_damage_mult.
 	-- Jim's warning mail goes out warning_distance above start_depth
