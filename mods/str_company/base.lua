@@ -461,10 +461,10 @@ local PAY_FIELD_W, PAY_BUTTON_W = 5, 2.5
 local ENDING_FORM = "str_company:ending"
 local ENDING_W, ENDING_H = 16, 9
 local ENDING_BUTTON_W = 5
-local ENDING_TEXT = "<global halign=center color=#e8e4d8><big><b>Congratulations!</b></big>\n\n"
-	.. "You paid off a debt that no corporate overlord ever expected you to.\n"
-	.. "You beat the system, and found one ending of the game!\n\n"
-	.. "You can leave now, or continue playing."
+local ENDING_TEXT = "<global halign=center color=#e8e4d8><big><b>DEBT PAID IN FULL</b></big>\n\n"
+	.. "The Company thanks you for your years of service and wishes you well on your departure. "
+	.. "Please sign the renewal form on your way out.\n\n"
+	.. "You found the 1st ending of the game, but Strata still has secrets."
 
 -- Black screen; allow_close[false] and the open window also stop the player moving
 local function show_ending(player)
@@ -923,7 +923,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		str_machine.set_muted(player, false)
 		core.close_formspec(name, ENDING_FORM)
 	elseif fields.ending_leave then
-		core.disconnect_player(name, "You paid off your debt. Thanks for playing!")
+		core.disconnect_player(name, "You paid off your debt, but Strata still has secrets. Thanks for playing!")
 	elseif fields.quit then
 		show_ending(player)
 	end
