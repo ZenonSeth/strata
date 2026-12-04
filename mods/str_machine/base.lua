@@ -1672,6 +1672,7 @@ function str_machine.destroy(player)
 	end
 	-- The penalty is applied at once so it survives leaving during the death screen
 	cargo.clear(player)
+	str_hotbar.clear(player, "vehicle")
 	str_machine.hull_slots.clear(player)
 	str_machine.heat.reset(player)
 	stats.reset_upgrades(player)

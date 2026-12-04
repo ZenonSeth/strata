@@ -108,6 +108,21 @@ function str_hotbar.set_hidden(player, hidden)
 	end
 end
 
+-- Empties the hotbar of kind ("vehicle" or "foot"), hidden or not
+function str_hotbar.clear(player, kind)
+	local inv = player:get_inventory()
+	local listname = str_hotbar.list(player, kind)
+	local lists = {listname}
+	if listname == "main" and inv:get_size(HIDDEN) > 0 then
+		lists[2] = HIDDEN
+	end
+	for _, name in ipairs(lists) do
+		for i = 1, inv:get_size(name) do
+			inv:set_stack(name, i, "")
+		end
+	end
+end
+
 local function swap_to(player, kind)
 	show(player)
 	local inv = player:get_inventory()
