@@ -153,7 +153,7 @@ local function open_build_window(player, pos)
 		str_utils.show_popup(name, "This rocket site belongs to someone else", 2, true)
 		return
 	end
-	core.show_formspec(name, "str_rocket:site_build", str_rocket.site_build_form(player))
+	str_rocket.show_site_build(player)
 end
 
 str_interact.register(str_rocket.SITE_BUILD_INTERACT, {

@@ -12,6 +12,16 @@ local stage_count = #stages
 -- Player meta: which stage the player is viewing in the window
 local VIEW_STAGE_META = "str_rocket:site_view_stage"
 
+-- Players the server opened the window for at their own site; fields from anyone else are ignored
+local open_for = {}
+
+-- Whether every stage is complete and none is building, so the rocket can launch
+local function ready_to_launch(player)
+	local name = player:get_player_name()
+	return str_rocket.data(name).site ~= nil and str_rocket.current_stage_index(name) > stage_count
+		and not str_rocket.building_get(player)
+end
+
 local function max_unlocked_stage(name)
 	return math.min(str_rocket.current_stage_index(name), stage_count)
 end
@@ -194,6 +204,8 @@ local function site_build_form(player)
 		local secs = remaining % 60
 		fs[#fs + 1] = str_gui.info_text(center_x, bottom, center_w, str_gui.ACTION_H,
 			("Building... %02d:%02d remaining"):format(mins, secs), theme.muted, "center")
+	elseif ready_to_launch(player) then
+		fs[#fs + 1] = ("button[%g,%g;2.5,%g;launch;Launch!]"):format((WIDTH - 2.5) / 2, bottom, str_gui.ACTION_H)
 	elseif is_done then
 		fs[#fs + 1] = str_gui.info_text(center_x, bottom, center_w, str_gui.ACTION_H, "<b>Completed</b>", "#b4e8a8", "center")
 	elseif is_current and costs_met(player, stage) then
@@ -206,13 +218,24 @@ local function site_build_form(player)
 	return table.concat(fs)
 end
 
-str_rocket.site_build_form = site_build_form
+function str_rocket.show_site_build(player)
+	local name = player:get_player_name()
+	open_for[name] = true
+	core.show_formspec(name, FORM, site_build_form(player))
+end
 
 core.register_on_player_receive_fields(function(player, formname, fields)
 	if formname ~= FORM then
 		return
 	end
 	local name = player:get_player_name()
+	if not open_for[name] then
+		return true
+	end
+	if fields.quit then
+		open_for[name] = nil
+		return true
+	end
 
 	if fields.prev_stage then
 		local view = get_view_stage(player)
@@ -234,14 +257,32 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	if fields.build_stage then
 		local view = get_view_stage(player)
 		local stage = stages[view]
-		if view ~= str_rocket.current_stage_index(name) or not costs_met(player, stage) then
+		if view ~= str_rocket.current_stage_index(name) or str_rocket.building_get(player)
+				or not costs_met(player, stage) then
 			return true
 		end
 		take_build_costs(player, stage)
 		str_rocket.building_set(player, view, os.time())
 		str_rocket.apply_site(player)
+		open_for[name] = nil
 		core.close_formspec(name, FORM)
 		str_utils.show_popup(name, ("Build started: %s"):format(stage.description), 3)
+		return true
+	end
+
+	if fields.launch then
+		if not ready_to_launch(player) then
+			return true
+		end
+		open_for[name] = nil
+		core.close_formspec(name, FORM)
+		local site = str_rocket.data(name).site
+		local ok, err = str_rocket.play_launch(player, vector.offset(site, 0, 1, 0), {
+			on_end = str_rocket.apply_site,
+		})
+		if not ok then
+			str_utils.show_popup(name, err, 3, true)
+		end
 		return true
 	end
 
@@ -270,4 +311,8 @@ core.register_globalstep(function(dtime)
 			end
 		end
 	end
+end)
+
+core.register_on_leaveplayer(function(player)
+	open_for[player:get_player_name()] = nil
 end)
