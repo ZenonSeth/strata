@@ -623,6 +623,12 @@ local function save_buyback(player)
 	mod_storage:set_string("buyback:" .. player:get_player_name(), core.write_json(buyback_list(player)))
 end
 
+-- Forgets everything sold, so nothing can be bought back (a new run)
+function str_company.reset_buyback(player)
+	buyback_cache[player:get_player_name()] = {}
+	save_buyback(player)
+end
+
 local function buyback_price(def)
 	return math.floor(def.price * BUYBACK_MARKUP * 100 + 0.5) / 100
 end

@@ -619,6 +619,37 @@ register_item("surface", "Elevator Surface Station\nPlaced behind the machine at
 register_item("stop", "Elevator Stop\nPlaced behind the machine below a surface station in the same column",
 	"str_elevators_stop.png", place_stop)
 
+-- Removes everything the player owns: their networks with their own stations (other players' stops on them stay,
+-- disconnected) and their stops on other networks
+function str_elevators.remove_owned(name)
+	for _, entry in ipairs(str_elevators.all()) do
+		local net, z = entry.net, slices.z(entry.slice) + 1
+		local function clear(y)
+			local pos = vector.new(entry.x, y, z)
+			core.load_area(pos)
+			if kind_of_node[core.get_node(pos).name] then
+				restore(pos)
+			end
+		end
+		local kept = {}
+		for _, stop in ipairs(net.stops) do
+			if stop.owner == name then
+				clear(stop.y)
+			else
+				kept[#kept + 1] = stop
+			end
+		end
+		if net.owner == name then
+			clear(net.top)
+			clear(net.top + 1)
+			str_elevators.save_network(entry.x, entry.slice, nil)
+		elseif #kept ~= #net.stops then
+			net.stops = kept
+			str_elevators.save_network(entry.x, entry.slice, net)
+		end
+	end
+end
+
 -- Node the network in column x of the slice expects at y, and the stop record there
 local function expected_node(x, y, slice)
 	local net = str_elevators.get_network(x, slice)

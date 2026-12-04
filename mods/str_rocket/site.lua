@@ -247,6 +247,30 @@ local function plan_for(player)
 	return {kind = kind, ground = ground, cells = list, why = why}
 end
 
+-- Rocket site nodes reach this far above the anchor (the capsule top)
+local SITE_HEIGHT = 8
+
+-- Takes the player's rocket progress back for a new run: their sites leave the map and the record is cleared
+function str_rocket.reset(player)
+	local name = player:get_player_name()
+	local d = str_rocket.data(name)
+	for kind in pairs(FOOTPRINTS) do
+		if d[kind] then
+			for _, cell in ipairs(cells(kind, d[kind])) do
+				core.load_area(cell, vector.offset(cell, 0, SITE_HEIGHT, 0))
+				for dy = 0, SITE_HEIGHT do
+					local pos = vector.offset(cell, 0, dy, 0)
+					if core.get_item_group(core.get_node(pos).name, "str_rocket") > 0 then
+						core.remove_node(pos)
+					end
+				end
+			end
+		end
+	end
+	str_rocket.building_clear(player)
+	str_rocket.clear_data(name)
+end
+
 -- Places the fence nodes (or the given node per cell) of a saved site where missing; false if the area is not loaded
 function str_rocket.restore(kind, anchor, nodes)
 	nodes = nodes or cell_nodes[kind]

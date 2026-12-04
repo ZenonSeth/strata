@@ -237,6 +237,25 @@ function mail.delete(name, id)
 	return false
 end
 
+-- Drops story and Jim mail (anything keyed or from Jim), Jim's pending replies and mail sent to Jim;
+-- mail between players stays. Keyed story mail can be sent again afterwards
+function mail.clear_story(name)
+	local d = data(name)
+	local items, sent = {}, {}
+	for _, item in ipairs(d.items) do
+		if item.key == nil and item.sender ~= nil and item.sender ~= mail.JIM_SENDER then
+			items[#items + 1] = item
+		end
+	end
+	for _, item in ipairs(d.sent) do
+		if not mail.is_jim(item.to) then
+			sent[#sent + 1] = item
+		end
+	end
+	d.items, d.sent, d.jim_pending = items, sent, {}
+	save(name)
+end
+
 function mail.reset(name)
 	cache[name] = nil
 	mod_storage:set_string(key(name), "")

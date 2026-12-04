@@ -13,6 +13,14 @@ local function set_debt(player, value)
 	player:get_meta():set_string(KEY_DEBT, ("%.2f"):format(value))
 end
 
+-- Back to the starting debt with no story flags, for a new run
+function str_story.reset(player)
+	local meta = player:get_meta()
+	for _, key in ipairs({KEY_DEBT, KEY_ENDING_DEBT, KEY_DEPARTURE_HOLD}) do
+		meta:set_string(key, "")
+	end
+end
+
 function str_story.add_debt(player, amount)
 	set_debt(player, str_story.get_debt(player) + amount)
 end

@@ -74,6 +74,11 @@ local function set_buffer(player, buffer)
 	player:get_meta():set_string(BUFFER_KEY, core.write_json(buffer.units > EPS and buffer or {}))
 end
 
+-- Drops fuel drawn but not yet burned, for a new run
+function str_refinery.reset(player)
+	set_buffer(player, {units = 0})
+end
+
 local function known_recipes(player)
 	local list = {}
 	for _, recipe in ipairs(str_recipes.list) do

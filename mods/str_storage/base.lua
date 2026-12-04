@@ -28,6 +28,11 @@ function storage.register_on_change(fn)
 	listeners[#listeners + 1] = fn
 end
 
+function storage.clear(player)
+	cache[player:get_player_name()] = {}
+	save(player)
+end
+
 function storage.get(player)
 	return table.copy(contents(player))
 end

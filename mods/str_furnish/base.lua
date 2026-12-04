@@ -144,6 +144,11 @@ local function store_pending(player_name, list)
 	storage:set_string(pending_key(player_name), #list > 0 and core.write_json(list) or "")
 end
 
+-- Forgets items waiting to be given back (a new run)
+function str_furnish.clear_pending(player_name)
+	store_pending(player_name, {})
+end
+
 local function give_back(player_name, item)
 	local player = core.get_player_by_name(player_name)
 	local left = player and str_hotbar.give(player, item) or ItemStack(item)

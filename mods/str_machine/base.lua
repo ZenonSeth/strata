@@ -1725,6 +1725,30 @@ local function discard(name)
 	end
 end
 
+-- Stock machine for a new run: no parts, empty hold, full tank and hull, parked at the slice's shop; on foot only
+function str_machine.reset(player)
+	local name = player:get_player_name()
+	if str_mode.get(player) ~= "foot" then
+		return false
+	end
+	local session = sessions[name]
+	local slice = slices.index((session and session.last_pos or saved_pos(player)).z) or 0
+	-- The machine parked outside goes; boarding spawns a new one at the saved position
+	discard(name)
+	pending[name] = nil
+	cargo.clear(player)
+	str_machine.hull_slots.clear(player)
+	str_machine.heat.reset(player)
+	stats.reset_all_upgrades(player)
+	hull.set(player, stats.get(player).max_hull)
+	fuel.set(player, stats.get(player).max_fuel)
+	local meta = player:get_meta()
+	meta:set_string(MAX_DEPTH_KEY, "")
+	meta:set_string(DEATH_MAIL_KEY, "")
+	meta:set_string(SAVED_POS_KEY, core.pos_to_string(slices.start_pos(slice), 3))
+	return true
+end
+
 str_mode.register_mode("vehicle", {
 	on_enter = function(player)
 		local name = player:get_player_name()

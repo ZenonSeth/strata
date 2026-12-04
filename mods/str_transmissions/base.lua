@@ -382,13 +382,22 @@ end
 -- Relics before the first signal, rolled once per player on join
 local thresholds = {}
 
-core.register_on_joinplayer(function(player)
+local function roll_threshold(player)
 	local meta = player:get_meta()
 	if meta:get_int("str_transmissions:dlpt") == 0 then
 		meta:set_int("str_transmissions:dlpt", math.random(story.first[1], story.first[2]))
 	end
 	thresholds[player:get_player_name()] = meta:get_int("str_transmissions:dlpt")
-end)
+end
+
+core.register_on_joinplayer(roll_threshold)
+
+-- A new run: everything reset clears, and the first signal comes after a newly rolled number of relics
+function transmissions.reset_run(player)
+	transmissions.reset(player:get_player_name())
+	player:get_meta():set_int("str_transmissions:dlpt", 0)
+	roll_threshold(player)
+end
 
 -- Log index of the newest signal that opened a reply point, or nil
 local function opened_at(name, point)

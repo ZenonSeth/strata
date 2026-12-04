@@ -238,6 +238,20 @@ local function prepare_interior(name, digger_delay, on_done)
 	end)
 end
 
+-- Places a fresh copy of the player's interior over the one they are in, at once; false if they hold no slot
+function str_start.replace_interior(player)
+	local name = player:get_player_name()
+	local slot, size = slot_of[name], get_interior_size()
+	if not (slot and size) then
+		return false
+	end
+	local origin = slot_origin(slot)
+	local last = vector.offset(vector.add(origin, size), -1, -1, -1)
+	core.load_area(origin, last)
+	place_interior(name, origin, last)
+	return true
+end
+
 local LETTER_TEXT = table.concat({
 	"<center><big><b>DO YOU LIKE GEMS?</b></big>",
 	"<big><b>DO YOU LIKE BEING RICH?</b></big>",
@@ -268,6 +282,14 @@ local LETTER_TEXT = table.concat({
 local LETTER_FORM = "str_start:letter"
 local LETTER_KEY = "str_start:letter_agreed"
 
+-- The mail every new player starts with (each goes out once)
+function str_start.send_starting_mail(name)
+	-- Oldest first, so the welcome mail ends up on top
+	for _, id in ipairs({"jim", "free_gift", "welcome"}) do
+		str_mail.send_story(name, id)
+	end
+end
+
 local function show_letter(name)
 	local fs = "formspec_version[9]size[11,15.6]no_prepend[]allow_close[false]bgcolor[#00000000;true;#000000B4]"
 		.. "box[0.5,0.3;10,15;#EBDDA6FF]"
@@ -277,6 +299,18 @@ local function show_letter(name)
 		.. "style[agree;bgcolor=#00000000;border=false;textcolor=#3B2F1A;font=bold]"
 		.. "button[3.5,13.7;4,0.9;agree;Agree]"
 	core.show_formspec(name, LETTER_FORM, fs)
+end
+
+-- The letter must be agreed to again, as by a new player: it comes back on join until then
+function str_start.reset_letter(player)
+	player:get_meta():set_string(LETTER_KEY, "")
+end
+
+-- Shows the letter if it has not been agreed to
+function str_start.show_letter(player)
+	if player:get_meta():get_string(LETTER_KEY) == "" then
+		show_letter(player:get_player_name())
+	end
 end
 
 core.register_on_player_receive_fields(function(player, formname, fields)
@@ -341,6 +375,13 @@ local function finish_entry(player, name, trip)
 		return
 	end
 	local marker = core.find_nodes_in_area(trip.origin, trip.last, SPAWN_MARKER)[1]
+	if not marker then
+		-- The placed copy can lose nodes after placement; a fresh one brings the entrance back
+		core.log("warning", "str_start: no " .. SPAWN_MARKER .. " in the interior of " .. name .. ", placing it again")
+		core.load_area(trip.origin, trip.last)
+		place_interior(name, trip.origin, trip.last)
+		marker = core.find_nodes_in_area(trip.origin, trip.last, SPAWN_MARKER)[1]
+	end
 	if not marker then
 		core.log("error", "str_start: no " .. SPAWN_MARKER .. " in the interior of " .. name)
 		core.chat_send_player(name, "Your workshop has no entrance.")
@@ -550,10 +591,7 @@ core.register_on_joinplayer(function(player)
 		core.disconnect_player(name, FULL_TEXT, true)
 		return
 	end
-	-- Oldest first, so the welcome mail ends up on top
-	for _, id in ipairs({"jim", "free_gift", "welcome"}) do
-		str_mail.send_story(name, id)
-	end
+	str_start.send_starting_mail(name)
 	local meta = player:get_meta()
 	for _, key in ipairs(OLD_KEYS) do
 		meta:set_string(key, "")

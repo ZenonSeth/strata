@@ -230,6 +230,14 @@ function crates.destroy(pos)
 	return items
 end
 
+-- Removes every crate of the owner with everything in it
+function crates.remove_owned(owner)
+	for _, rec in ipairs(table.copy(by_owner[owner] or {})) do
+		core.load_area(rec.pos)
+		crates.destroy(rec.pos)
+	end
+end
+
 -- Why a new crate can't go in the cell at pos, or nil if it can
 local function placement_problem(pos)
 	local here = core.get_node(pos).name

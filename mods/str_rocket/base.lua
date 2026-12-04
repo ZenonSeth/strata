@@ -76,6 +76,12 @@ end
 
 str_rocket.data = data
 
+-- Forgets the player's sites and stages (the site nodes are the caller's to remove)
+function str_rocket.clear_data(name)
+	cache[name] = {}
+	str_rocket.save(name)
+end
+
 -- Active build state lives in player meta (frequent timer checks): {stage_index = N, started = timestamp}
 local BUILDING_META = "str_rocket:building"
 

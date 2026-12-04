@@ -281,6 +281,15 @@ function str_recipes.revoke(player, name)
 	return true
 end
 
+-- Forgets every found material and owned recipe, for a new run
+function str_recipes.reset(player)
+	local player_name = player:get_player_name()
+	for _, kind in ipairs({"found", "owned"}) do
+		cache[kind .. ":" .. player_name] = {}
+		save(kind, player_name)
+	end
+end
+
 core.register_on_leaveplayer(function(player)
 	local player_name = player:get_player_name()
 	cache["found:" .. player_name], cache["owned:" .. player_name] = nil, nil

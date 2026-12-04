@@ -276,6 +276,21 @@ core.register_craftitem(ITEM, {
 	on_drop = function(itemstack) return itemstack end,
 })
 
+-- Removes the player's waypoints and forgets their privacy setting
+function str_horizontal.remove_owned(name)
+	for _, wp in ipairs(str_horizontal.all()) do
+		if wp.owner == name then
+			local pos = node_pos(wp.x, wp.y, wp.slice)
+			core.load_area(pos)
+			if core.get_node(pos).name == NODE then
+				str_elevators.restore(pos)
+			end
+			str_horizontal.save(wp.x, wp.slice, nil)
+		end
+	end
+	str_horizontal.set_private(name, false)
+end
+
 -- Waypoints lost while their record stayed come back on start
 core.after(0, function()
 	for _, wp in ipairs(str_horizontal.all()) do
