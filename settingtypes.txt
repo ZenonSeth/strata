@@ -1,0 +1,2 @@
+#    Show play times and leaderboards. Times are recorded either way.
+str_competitive (Competitive mode) bool false

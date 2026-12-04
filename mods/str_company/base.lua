@@ -466,8 +466,12 @@ local ENDING_TEXT = "<global halign=center color=#e8e4d8><big><b>DEBT PAID IN FU
 	.. "Please sign the renewal form on your way out.\n\n"
 	.. "You found the 1st ending of the game, but Strata still has secrets."
 
+-- Who the server showed the ending to: its fields are ignored otherwise, as a client can send any form
+local ending_open = {}
+
 -- Black screen; allow_close[false] and the open window also stop the player moving
 local function show_ending(player)
+	ending_open[player:get_player_name()] = true
 	str_story.set_ending_debt_found(player)
 	str_machine.set_muted(player, true)
 	str_audio.sfx.stop_all_loops(player)
@@ -915,11 +919,12 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 end)
 
 core.register_on_player_receive_fields(function(player, formname, fields)
-	if formname ~= ENDING_FORM then
+	local name = player:get_player_name()
+	if formname ~= ENDING_FORM or not ending_open[name] then
 		return
 	end
-	local name = player:get_player_name()
 	if fields.ending_continue then
+		ending_open[name] = nil
 		str_audio.music.stop(player)
 		str_machine.set_muted(player, false)
 		core.close_formspec(name, ENDING_FORM)
@@ -934,7 +939,7 @@ core.register_on_leaveplayer(function(player)
 	local name = player:get_player_name()
 	selected_tab[name], selected_item[name], debt_message[name], cons_message[name] = nil, nil, nil, nil
 	sell_source[name], buyback_cache[name], buyback_message[name], visit_start[name] = nil, nil, nil, nil
-	grid_scroll[name], recipe_filter[name] = nil, nil
+	grid_scroll[name], recipe_filter[name], ending_open[name] = nil, nil, nil
 end)
 
 str_consumables.register_on_sell_change(function(player)

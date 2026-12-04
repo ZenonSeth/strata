@@ -84,6 +84,11 @@ function str_playtime.reset(name)
 	save(name)
 end
 
+-- The str_competitive setting: whether play times and leaderboards are shown (they are recorded either way)
+function str_playtime.competitive()
+	return core.settings:get_bool("str_competitive", false)
+end
+
 function str_playtime.format(seconds)
 	seconds = math.floor(seconds)
 	return ("%dh %02dm %02ds"):format(math.floor(seconds / 3600), math.floor(seconds / 60) % 60, seconds % 60)
