@@ -14,6 +14,9 @@ function str_environment.update(player, y, fade_end, max_opacity, light_min)
 	return ratio
 end
 
+-- str_environment.hold_sky(player, on): the depth sky stops updating while held (for a cutscene's own sky)
+str_environment.hold_sky = str_environment.fog.hold
+
 -- Base look plus optional overrides, for depth layers that change it
 str_environment.set_player_lighting = player_lighting.apply
 

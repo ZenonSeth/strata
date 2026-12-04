@@ -8,6 +8,8 @@ local DAY_HORIZON = str_environment.sky.DAY_HORIZON
 local STEP = 0.02
 
 local sent = {}
+-- Players whose sky is set by something else (a cutscene)
+local held = {}
 
 local function brightness_at(y)
 	local t = math.max(0, math.min((y - FADE_END) / (FADE_START - FADE_END), 1))
@@ -26,7 +28,7 @@ end
 function fog.update(player, y)
 	local value = y >= FADE_START and -1 or brightness_at(y)
 	local name = player:get_player_name()
-	if sent[name] == value then
+	if held[name] or sent[name] == value then
 		return
 	end
 	sent[name] = value
@@ -49,8 +51,17 @@ function fog.update(player, y)
 	})
 end
 
+-- While held, the fog leaves the player's sky alone; letting go sends the depth sky again
+function fog.hold(player, on)
+	local name = player:get_player_name()
+	held[name] = on or nil
+	sent[name] = nil
+end
+
 function fog.forget(player)
-	sent[player:get_player_name()] = nil
+	local name = player:get_player_name()
+	sent[name] = nil
+	held[name] = nil
 end
 
 core.register_globalstep(function()

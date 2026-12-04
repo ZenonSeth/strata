@@ -4,6 +4,25 @@ core.override_item("", {
 	wield_scale = {x = 0, y = 0, z = 0},
 })
 
+-- The vehicle's hand points at nothing (range 0); items with their own range still point
+local VEHICLE_HAND = "str_foot:vehicle_hand"
+core.register_craftitem(VEHICLE_HAND, {
+	description = "Machine hand",
+	inventory_image = "blank.png",
+	wield_image = "blank.png",
+	wield_scale = {x = 0, y = 0, z = 0},
+	range = 0,
+	stack_max = 1,
+	groups = {not_in_creative_inventory = 1},
+})
+
+-- The engine uses an item in the "hand" list as the player's hand; empty on foot leaves the normal one
+local function update_hand(player, mode)
+	local inv = player:get_inventory()
+	inv:set_size("hand", 1)
+	inv:set_stack("hand", 1, mode == "foot" and "" or VEHICLE_HAND)
+end
+
 local PHYSICS_SPEED = 1.15
 
 -- In the vehicle the body is hidden from others. Zero size, as the engine resends players with
@@ -13,6 +32,7 @@ local function update_body(player, mode)
 	local size = on_foot and 1 or 0
 	player:set_properties({visual_size = {x = size, y = size, z = size}})
 	player:set_nametag_attributes({color = {a = on_foot and 255 or 0, r = 255, g = 255, b = 255}})
+	update_hand(player, mode)
 end
 
 core.register_on_joinplayer(function(player)

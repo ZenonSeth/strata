@@ -1091,6 +1091,8 @@ local function spawn_exhaust(session, player, dtime)
 	end
 	session.exhaust_timer = session.exhaust_timer - EXHAUST_INTERVAL
 	local pos = session.obj:get_pos()
+	-- Particles leave with the machine's velocity on top of their own, so the plume keeps up with it
+	local carry = session.obj:get_velocity()
 	local count = fuel.is_empty(player) and profile.empty_count or profile.count
 	for _, nozzle in ipairs(NOZZLES) do
 		local origin = vector.add(pos, vector.rotate(nozzle, vector.new(0, session.yaw, 0)))
@@ -1098,8 +1100,8 @@ local function spawn_exhaust(session, player, dtime)
 			local lifetime = profile.life[1] + math.random() * profile.life[2]
 			core.add_particle({
 				pos = vector.offset(origin, (math.random() - 0.5) * 2 * profile.spread, 0, (math.random() - 0.5) * 2 * profile.spread),
-				velocity = vector.new(math.random() * 0.6 - 0.3, -profile.speed[1] - math.random() * profile.speed[2],
-					math.random() * 0.6 - 0.3),
+				velocity = vector.add(carry, vector.new(math.random() * 0.6 - 0.3,
+					-profile.speed[1] - math.random() * profile.speed[2], math.random() * 0.6 - 0.3)),
 				expirationtime = lifetime,
 				size = profile.size[1] + math.random() * profile.size[2],
 				texture = profile.texture,
@@ -1343,7 +1345,7 @@ local function vehicle_step(player, dtime)
 	if not session then
 		return
 	end
-	if session.destroyed then
+	if session.destroyed or session.cutscene then
 		return
 	end
 	local pos = session.obj:get_pos()
@@ -1501,6 +1503,34 @@ function str_machine.set_frozen(player, frozen)
 	if session then
 		session.frozen = frozen or nil
 	end
+end
+
+-- In a cutscene the player leaves the camera rig to the caller and the machine holds still and silent;
+-- ending it boards the player again. Returns false if there is no machine to hold.
+function str_machine.set_cutscene(player, on)
+	local session = sessions[player:get_player_name()]
+	if not session or session.destroyed or not session.obj:get_pos() then
+		return false
+	end
+	if on then
+		if session.dig then
+			end_dig(session, false)
+		end
+		session.cutscene = true
+		session.pad_label = ""
+		str_hud.set_text(player, PAD_HUD, "")
+		session.obj:set_velocity(vector.zero())
+		session.obj:set_acceleration(vector.zero())
+		session.rig:set_velocity(vector.zero())
+		stop_engine_sound(player)
+		player:set_detach()
+	elseif session.cutscene then
+		session.cutscene = nil
+		session.obj:set_acceleration(vector.new(0, -session.gravity, 0))
+		session.rig:set_pos(vector.add(session.obj:get_pos(), session.cam_offset))
+		board(player, session)
+	end
+	return true
 end
 
 -- Moves the machine and its camera rig to pos; the caller must have the map there ready

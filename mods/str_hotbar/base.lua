@@ -3,6 +3,8 @@
 local SLOTS = 8
 local PARKED = "str_hotbar_parked"
 local MAIN_KEY = "str_hotbar:main"
+-- Holds the wield list while it is hidden; sized only then
+local HIDDEN = "str_hotbar_hidden"
 local FOOT_ITEM = str_groups.FOOT_ITEM
 
 str_hotbar.SLOTS = SLOTS
@@ -73,7 +75,41 @@ local function sort_out(player)
 	end
 end
 
+local function show(player)
+	local inv = player:get_inventory()
+	if inv:get_size(HIDDEN) == 0 then
+		return
+	end
+	local given = inv:get_list("main")
+	inv:set_list("main", inv:get_list(HIDDEN))
+	inv:set_size(HIDDEN, 0)
+	for _, stack in ipairs(given) do
+		if not stack:is_empty() then
+			inv:add_item("main", stack)
+		end
+	end
+end
+
+-- Empties the wield list so nothing is wielded (e.g. in a cutscene, where a wielded item would point at nodes);
+-- false puts it back. A mode change or leaving puts it back too.
+function str_hotbar.set_hidden(player, hidden)
+	if not hidden then
+		show(player)
+		return
+	end
+	local inv = player:get_inventory()
+	if inv:get_size(HIDDEN) > 0 then
+		return
+	end
+	inv:set_size(HIDDEN, SLOTS)
+	inv:set_list(HIDDEN, inv:get_list("main"))
+	for i = 1, inv:get_size("main") do
+		inv:set_stack("main", i, "")
+	end
+end
+
 local function swap_to(player, kind)
+	show(player)
 	local inv = player:get_inventory()
 	inv:set_size("main", SLOTS)
 	inv:set_size(PARKED, SLOTS)

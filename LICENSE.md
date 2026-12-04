@@ -53,6 +53,13 @@ Third-party assets, with their licenses and authors, are listed below.
 - Files: `mods/str_audio/sounds/str_audio_music_ending.ogg` (a cut version of the original, otherwise unmodified)
 - License (SPDX): CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
+### "Rising Game" (rocket launch music)
+
+- Author: Kevin MacLeod (incompetech.com)
+- Source: http://incompetech.com
+- Files: `mods/str_rocket/sounds/str_rocket_launch.ogg` (a cut version of the original, otherwise unmodified)
+- License (SPDX): CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
 ### "Coins in Cloth 05" (shop purchase sound)
 
 - Author: Anthousai (freesound.org)
