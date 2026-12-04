@@ -7,11 +7,13 @@ str_rocket.ROCKET_COLUMN = {
 	"str_rocket:s2_engines", "str_rocket:s2_tanks", "str_rocket:capsule_drive", "str_rocket:capsule_top",
 }
 
--- Meshes, all with the origin at the bottom cell's centre: the whole rocket, stage 1, stage 2 with the capsule
+-- Meshes, all with the origin at the bottom cell's centre: the whole rocket, stage 1, stage 2 with the capsule,
+-- the capsule alone
 str_rocket.ROCKET_MESHES = {
 	rocket = "str_rocket_rocket.obj",
 	stage1 = "str_rocket_stage1.obj",
 	upper = "str_rocket_upper.obj",
+	capsule = "str_rocket_capsule.obj",
 }
 
 -- Mesh units are nodes; attachments to the rocket are scaled by this too

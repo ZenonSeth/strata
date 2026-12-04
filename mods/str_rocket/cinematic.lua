@@ -1,7 +1,8 @@
 -- Launch cutscene, timed to the launch music: a camera entity flies shots around the rocket while HUD letterbox
 -- bars show the countdown and a launch control log. An empty formspec that cannot be closed keeps the mouse
 -- off the look. The rocket column nodes are swapped for the rocket entity, which lifts off, drops stage 1 and
--- climbs into a sky that fades to black.
+-- climbs into a sky that fades to black. Then a fade to black cuts to the capsule alone in space, where the
+-- ending text and the Leave and Go back and play buttons wait.
 local CAMERA = "str_rocket:camera"
 local FORM = "str_rocket:cinematic"
 local MUSIC = "str_rocket_launch"
@@ -22,8 +23,12 @@ local T_CLIMB = beat(32)
 local T_SEPARATION = beat(39.75)
 local T_UPPER = beat(40)
 local T_DARK = beat(48)
--- The music ends at 56.35 s
+-- Length of the music file
 local END_TIME = 56.6
+-- The fade to black ends with the music; the cut to space and the ending music follow at once, then the fade in
+local T_FADE = 55.35
+local T_BLACK = 56.35
+local T_SHOWN = T_BLACK + 3
 
 -- Rocket acceleration (nodes/s^2) from each time on
 local FLIGHT = {
@@ -100,6 +105,28 @@ local LOG = {
 	{48, "ORBIT INSERTION", "GO"},
 	{50, "GOODBYE, STRATA"},
 }
+-- Ending text, typed out once the fade in is done; the buttons follow
+local ENDING_TITLE = "YOU ESCAPED STRATA"
+local ENDING_LINE = "Out from under the Company's thumb, you are free! "
+	.. "You found the 2nd ending of the game!"
+local TITLE_TYPE = 0.6
+local LINE_AT = T_SHOWN + 0.8
+local LINE_CHAR = 0.025
+local T_BUTTONS = LINE_AT + #ENDING_LINE * LINE_CHAR + 0.3
+local ENDING_COLOR = 0xE8E4D8
+
+-- The ending shot: the capsule (the rocket's rows 5 and 6) spinning in place, seen from the south
+local CAPSULE_CENTRE = 5.5
+local CAPSULE_SPIN = 0.25
+local SPACE_EYE = vector.new(0, 1, -5)
+local SPACE_SKY = {
+	"str_rocket_space_top.png", "str_rocket_space_bottom.png", "str_rocket_space_east.png",
+	"str_rocket_space_west.png", "str_rocket_space_south.png", "str_rocket_space_north.png",
+}
+-- Played once from the cut to space
+local ENDING_MUSIC = "str_rocket_ending"
+local FADE_STEP = 1 / 32
+
 local LOG_LINES = 6
 local LOG_COLUMN = 28
 local TYPE_TIME = 0.4
@@ -135,6 +162,10 @@ local DAY_SKY = str_environment.sky.DAY_SKY
 local DAY_HORIZON = str_environment.sky.DAY_HORIZON
 
 local FORMSPEC = "formspec_version[6]size[0.1,0.1]no_prepend[]bgcolor[#00000000;false]allow_close[false]"
+-- In the middle of the bottom bar, with the game's button style
+local ENDING_FORMSPEC = "formspec_version[6]size[11,0.9]position[0.5," .. (1 - LETTERBOX_BOTTOM / 200) .. "]"
+	.. "anchor[0.5,0.5]bgcolor[#00000000;false]allow_close[false]"
+	.. "button[0,0;5.3,0.9;ending_play;Go back and play]button[5.7,0;5.3,0.9;ending_leave;Leave]"
 
 -- Visible (but blank and zero size): an invisible entity has no scene node on the client, so once attached to the
 -- rocket it would stay where it was instead of following it
@@ -331,6 +362,20 @@ local function add_hud(player)
 			offset = {x = 0, y = 10}, size = {x = 1.1, y = 0}, style = 4, number = LOG_COLOR, text = "",
 			z_index = Z_TEXT,
 		}),
+		fade = player:hud_add({
+			type = "image", position = {x = 0.5, y = 0.5}, alignment = {x = 0, y = 0}, offset = {x = 0, y = 0},
+			scale = {x = -100, y = -100}, text = "[fill:8x8:#00000000", z_index = Z_BAR - 1,
+		}),
+		ending_title = player:hud_add({
+			type = "text", position = {x = 0.5, y = LETTERBOX_TOP / 200 - 0.02}, alignment = {x = 0, y = 0},
+			offset = {x = 0, y = 0}, size = {x = 2.5, y = 0}, style = 5, number = COUNT_COLOR, text = "",
+			z_index = Z_TEXT,
+		}),
+		ending_line = player:hud_add({
+			type = "text", position = {x = 0.5, y = LETTERBOX_TOP / 200 + 0.03}, alignment = {x = 0, y = 0},
+			offset = {x = 0, y = 0}, size = {x = 1.1, y = 0}, style = 4, number = ENDING_COLOR, text = "",
+			z_index = Z_TEXT,
+		}),
 	}
 end
 
@@ -344,6 +389,10 @@ local function hud_set(player, scene, key, field, value)
 	end
 end
 
+local function typed(text, t, at, duration)
+	return text:sub(1, math.floor(#text * clamp01((t - at) / duration)))
+end
+
 local function update_hud(player, scene, t)
 	local u = clamp01(scene.elapsed / LETTERBOX_IN)
 	if scene.from > 0 then
@@ -352,6 +401,17 @@ local function update_hud(player, scene, t)
 	hud_set(player, scene, "top", "scale", {x = -100, y = -math.max(0.1, LETTERBOX_TOP * smooth(u))})
 	hud_set(player, scene, "bottom", "scale", {x = -100, y = -math.max(0.1, LETTERBOX_BOTTOM * smooth(u))})
 	if u < 1 then
+		return
+	end
+	local fade = smooth(phase(t, T_FADE, T_BLACK)) - smooth(phase(t, T_BLACK, T_SHOWN))
+	local alpha = math.floor(255 * math.floor(fade / FADE_STEP + 0.5) * FADE_STEP + 0.5)
+	hud_set(player, scene, "fade", "text", ("[fill:8x8:#000000%02x"):format(alpha))
+	if t >= T_BLACK then
+		hud_set(player, scene, "title", "text", "")
+		hud_set(player, scene, "count", "text", "")
+		hud_set(player, scene, "log", "text", "")
+		hud_set(player, scene, "ending_title", "text", typed(ENDING_TITLE, t, T_SHOWN, TITLE_TYPE))
+		hud_set(player, scene, "ending_line", "text", typed(ENDING_LINE, t, LINE_AT, #ENDING_LINE * LINE_CHAR))
 		return
 	end
 	hud_set(player, scene, "title", "text", "STRATA LAUNCH CONTROL")
@@ -369,6 +429,9 @@ end
 
 -- The sky and then the horizon fade to black over the climb
 local function update_sky(player, scene, t)
+	if scene.space then
+		return
+	end
 	local sky = 1 - smooth(phase(t, T_CLIMB, beat(46)))
 	local horizon = 1 - smooth(phase(t, beat(36), T_DARK))
 	sky = math.floor(sky / SKY_STEP + 0.5) * SKY_STEP
@@ -428,7 +491,7 @@ end
 local function emerge_flight(base)
 	local drift = vector.multiply(STAGE1_DRIFT, END_TIME - T_SEPARATION)
 	local low = vector.new(math.min(drift.x, 0) - 1, 0, math.min(drift.z, 0) - 1)
-	local high = vector.new(math.max(drift.x, 0) + 1, flight(END_TIME) + 8, math.max(drift.z, 0) + 1)
+	local high = vector.new(math.max(drift.x, 0) + 1, flight(T_BLACK + 1) + 8, math.max(drift.z, 0) + 1)
 	core.emerge_area(vector.add(base, low), vector.add(base, high))
 end
 
@@ -446,6 +509,44 @@ local function spawn_stage1(scene, t)
 	if scene.stage1 then
 		scene.stage1:set_velocity(vel)
 		scene.stage1:set_acceleration(vector.new(0, STAGE1_ACCEL, 0))
+	end
+end
+
+-- Swaps the rocket for the capsule alone, spinning in place against the space sky, with the camera in front
+local function cut_to_space(scene, t, player)
+	scene.space = true
+	scene.plume = nil
+	if scene.stage1 and scene.stage1:get_pos() then
+		scene.stage1:remove()
+	end
+	scene.stage1 = nil
+	local rocket = scene.rocket
+	if not rocket:get_pos() then
+		return
+	end
+	rocket:set_velocity(vector.zero())
+	rocket:set_acceleration(vector.zero())
+	rocket:set_properties({mesh = str_rocket.ROCKET_MESHES.capsule, automatic_rotate = CAPSULE_SPIN})
+	local centre = vector.offset(rocket:get_pos(), 0, CAPSULE_CENTRE, 0)
+	local eye = vector.add(centre, SPACE_EYE)
+	scene.cam:set_detach()
+	scene.cam:set_velocity(vector.zero())
+	scene.cam:set_pos(vector.offset(eye, 0, -scene.eye_height, 0))
+	local yaw, pitch = aim(eye, centre)
+	player:set_look_vertical(pitch)
+	player:set_look_horizontal(yaw)
+	player:set_sky({type = "skybox", base_color = "#000000", textures = SPACE_SKY, clouds = false,
+		fog = {fog_color = "#000000"}, auto_dim_skybox = false})
+	player:set_sun({visible = false, sunrise_visible = false})
+	player:set_moon({visible = false})
+	player:set_stars({visible = false})
+	player:override_day_night_ratio(1)
+	if scene.sound then
+		core.sound_stop(scene.sound)
+		scene.sound = nil
+	end
+	if scene.gain then
+		scene.sound = core.sound_play(ENDING_MUSIC, {to_player = player:get_player_name(), gain = scene.gain})
 	end
 end
 
@@ -527,17 +628,22 @@ local EVENTS = {
 		sync_flight(scene, t)
 		scene.plume = "upper"
 	end},
+	{T_BLACK, cut_to_space},
+	{T_BUTTONS, function(scene, t, player)
+		scene.form = ENDING_FORMSPEC
+		core.show_formspec(player:get_player_name(), FORM, scene.form)
+	end},
 }
 
-local function run_events(scene, t)
+local function run_events(scene, t, player)
 	while EVENTS[scene.event] and t >= EVENTS[scene.event][1] do
-		EVENTS[scene.event][2](scene, t)
+		EVENTS[scene.event][2](scene, t, player)
 		scene.event = scene.event + 1
 	end
 end
 
 local function update_effects(player, scene, t)
-	run_events(scene, t)
+	run_events(scene, t, player)
 	if scene.plume and t >= scene.next_plume then
 		scene.next_plume = t + PLUME_RENEW
 		spawn_plume(scene, t)
@@ -552,6 +658,9 @@ end
 local function update_camera(player, scene, t, dtime)
 	if not scene.cam:get_pos() or not scene.rocket:get_pos() then
 		return false
+	end
+	if scene.space then
+		return true
 	end
 	if t >= T_CLIMB then
 		-- Riding the rocket: the attachment moves the camera with it, so the look never has to change
@@ -609,6 +718,12 @@ local function finish(name)
 		player:set_detach()
 		str_hotbar.set_hidden(player, false)
 		player:hud_set_flags(scene.flags)
+		if scene.space then
+			player:set_sky({type = "regular", clouds = true, auto_dim_skybox = true})
+			player:override_day_night_ratio(nil)
+			str_environment.sky.forget(player)
+			str_environment.lighting.forget(player)
+		end
 		str_environment.hold_sky(player, false)
 		str_machine.set_cutscene(player, false)
 	end
@@ -638,7 +753,7 @@ function str_rocket.play_launch(player, base, opts)
 	if not str_machine.set_cutscene(player, true) then
 		return false, "No machine to leave."
 	end
-	local from = math.max(0, math.min(opts.from or 0, END_TIME))
+	local from = math.max(0, math.min(opts.from or 0, T_BLACK))
 	local scene = {
 		path = make_path(base), from = from, elapsed = 0, on_end = opts.on_end, sent = {}, event = 1, next_plume = 0,
 		eye_height = player:get_properties().eye_height or 1.625, flags = player:hud_get_flags(),
@@ -664,7 +779,9 @@ function str_rocket.play_launch(player, base, opts)
 	str_audio.music.stop(player)
 	if str_audio.is_enabled(player, "music") then
 		scene.gain = str_audio.get_volume(player, "music")
-		scene.sound = core.sound_play(MUSIC, {to_player = name, gain = scene.gain, start_time = from})
+		if from < END_TIME then
+			scene.sound = core.sound_play(MUSIC, {to_player = name, gain = scene.gain, start_time = from})
+		end
 	end
 	core.show_formspec(name, FORM, FORMSPEC)
 	scenes[name] = scene
@@ -689,7 +806,7 @@ core.register_globalstep(function(dtime)
 			local t = scene.from + scene.elapsed
 			keep_loaded(scene.rocket)
 			keep_loaded(scene.stage1)
-			if t >= END_TIME or not update_camera(player, scene, t, dtime) then
+			if not update_camera(player, scene, t, dtime) then
 				finish(name)
 			else
 				update_effects(player, scene, t)
@@ -705,8 +822,17 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		return
 	end
 	local name = player:get_player_name()
-	if scenes[name] and fields.quit then
-		core.show_formspec(name, FORM, FORMSPEC)
+	local scene = scenes[name]
+	if not scene then
+		return true
+	end
+	if scene.form and fields.ending_play then
+		finish(name)
+	elseif scene.form and fields.ending_leave then
+		finish(name)
+		core.disconnect_player(name, "You escaped Strata. Thanks for playing!")
+	elseif fields.quit then
+		core.show_formspec(name, FORM, scene.form or FORMSPEC)
 	end
 	return true
 end)

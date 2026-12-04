@@ -1339,6 +1339,35 @@ local function pad_step(session, player, pos, control)
 	return false
 end
 
+-- The machine or rig is gone (e.g. its block unloaded): start over where it was
+local function restart(player, session)
+	local name = player:get_player_name()
+	session.rig:remove()
+	session.obj:remove()
+	sessions[name] = nil
+	player:get_meta():set_string(SAVED_POS_KEY, core.pos_to_string(session.last_pos, 3))
+	spawn_at(name, session.last_pos)
+end
+
+-- Neither the machine nor the rig is saved, so the engine deletes them once their blocks unload: keep those
+-- blocks loaded while a cutscene takes the player away
+local function hold_blocks(session, on)
+	if on and not session.held_blocks then
+		session.held_blocks = {}
+		for _, obj in ipairs({session.obj, session.rig}) do
+			local pos = obj:get_pos()
+			if pos and core.forceload_block(pos, true) then
+				session.held_blocks[#session.held_blocks + 1] = pos
+			end
+		end
+	elseif not on and session.held_blocks then
+		for _, pos in ipairs(session.held_blocks) do
+			core.forceload_free_block(pos, true)
+		end
+		session.held_blocks = nil
+	end
+end
+
 local function vehicle_step(player, dtime)
 	local name = player:get_player_name()
 	local session = sessions[name]
@@ -1351,12 +1380,7 @@ local function vehicle_step(player, dtime)
 	local pos = session.obj:get_pos()
 	local rig_pos = session.rig:get_pos()
 	if not pos or not rig_pos then
-		-- The machine or rig is gone (e.g. its block unloaded): start over where it was
-		session.rig:remove()
-		session.obj:remove()
-		sessions[name] = nil
-		player:get_meta():set_string(SAVED_POS_KEY, core.pos_to_string(session.last_pos, 3))
-		spawn_at(name, session.last_pos)
+		restart(player, session)
 		return
 	end
 	session.last_pos = pos
@@ -1509,10 +1533,14 @@ end
 -- ending it boards the player again. Returns false if there is no machine to hold.
 function str_machine.set_cutscene(player, on)
 	local session = sessions[player:get_player_name()]
-	if not session or session.destroyed or not session.obj:get_pos() then
+	if not session or session.destroyed then
 		return false
 	end
 	if on then
+		if not session.obj:get_pos() then
+			return false
+		end
+		hold_blocks(session, true)
 		if session.dig then
 			end_dig(session, false)
 		end
@@ -1526,6 +1554,13 @@ function str_machine.set_cutscene(player, on)
 		player:set_detach()
 	elseif session.cutscene then
 		session.cutscene = nil
+		hold_blocks(session, false)
+		if not session.obj:get_pos() or not session.rig:get_pos() then
+			-- Wait near where the machine was while it is spawned again
+			player:set_pos(vector.add(session.last_pos, session.cam_offset))
+			restart(player, session)
+			return true
+		end
 		session.obj:set_acceleration(vector.new(0, -session.gravity, 0))
 		session.rig:set_pos(vector.add(session.obj:get_pos(), session.cam_offset))
 		board(player, session)
@@ -1635,6 +1670,7 @@ end)
 local function discard(name)
 	local session = sessions[name]
 	if session then
+		hold_blocks(session, false)
 		session.rig:remove()
 		session.obj:remove()
 		sessions[name] = nil
