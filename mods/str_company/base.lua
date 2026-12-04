@@ -828,6 +828,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		if str_story.get_departure_hold(player) then
 			show_letter(player)
 		else
+			str_playtime.record_ending(name, "debt")
 			show_ending(player)
 		end
 		return

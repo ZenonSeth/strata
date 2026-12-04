@@ -4,7 +4,7 @@
 -- wrap width) live in mod storage and are editable with /config.
 local storage = core.get_mod_storage()
 
-local MAX_HISTORY = 50
+local MAX_HISTORY = 100
 local CHAT_TIMEOUT = 30
 local CHAT_PREFIX = "chat:"
 
@@ -22,11 +22,11 @@ local DEFAULT_SETTINGS = {
 }
 
 local cache = {} -- player_name -> settings table
-local messages = {} -- global history, newest last
+local messages = {} -- global history, newest last; entries with `to` are private to that player
 local text_huds = {} -- player_name -> hud id
 local bg_huds = {} -- player_name -> hud id
-local visible = false
-local hide_gen = 0
+local visible = {} -- player_name -> true while recent messages show
+local hide_gen = {} -- player_name -> counter, so only the latest timeout hides
 
 local function hex_to_int(hex)
 	return tonumber(hex:sub(2), 16) or 0xFFFFFF
@@ -54,10 +54,9 @@ local function forget_settings(player_name)
 	cache[player_name] = nil
 end
 
--- Split text into lines of at most width chars, breaking on word boundaries;
+-- Split one line of text at word boundaries into lines of at most width chars;
 -- long words are forced to break.
-local function wrap_text(text, width)
-	width = width or DEFAULT_SETTINGS.wrap_width
+local function wrap_paragraph(text, width)
 	local lines = {}
 	local line = ""
 	for word in text:gmatch("%S+") do
@@ -87,6 +86,18 @@ local function wrap_text(text, width)
 	return lines
 end
 
+-- Like wrap_paragraph, but keeps the text's own line breaks
+local function wrap_text(text, width)
+	width = width or DEFAULT_SETTINGS.wrap_width
+	local lines = {}
+	for paragraph in (text .. "\n"):gmatch("(.-)\n") do
+		for _, line in ipairs(wrap_paragraph(paragraph, width)) do
+			lines[#lines + 1] = line
+		end
+	end
+	return lines
+end
+
 local function format_message(entry, settings)
 	local text = entry.text or ""
 	if entry.name and entry.name ~= "" then
@@ -98,11 +109,21 @@ end
 
 -- Build the wrapped, colorized label for one player using their own settings
 local function build_label(player)
-	local settings = load_settings(player:get_player_name())
+	local name = player:get_player_name()
+	local settings = load_settings(name)
+	local shown = {}
+	for i = #messages, 1, -1 do
+		if #shown >= settings.max_messages then
+			break
+		end
+		local to = messages[i].to
+		if not to or to == name then
+			table.insert(shown, 1, messages[i])
+		end
+	end
 	local parts = {}
-	local start = math.max(1, #messages - settings.max_messages + 1)
-	for i = start, #messages do
-		for _, line in ipairs(wrap_text(format_message(messages[i], settings), settings.wrap_width)) do
+	for _, entry in ipairs(shown) do
+		for _, line in ipairs(wrap_text(format_message(entry, settings), settings.wrap_width)) do
 			parts[#parts + 1] = line
 		end
 	end
@@ -139,7 +160,7 @@ end
 
 -- (Re)create the text + background HUD for a player
 local function refresh_player(player)
-	if not visible then
+	if not visible[player:get_player_name()] then
 		hide_player(player)
 		return
 	end
@@ -178,28 +199,56 @@ local function refresh_player(player)
 	end
 end
 
--- Push the (rebuilt) label to every player, using each player's own settings
-local function refresh_all()
-	for _, player in ipairs(core.get_connected_players()) do
-		refresh_player(player)
-	end
+-- Shows the chat box for a player and hides it CHAT_TIMEOUT after their latest message
+local function show_recent(player)
+	local name = player:get_player_name()
+	visible[name] = true
+	hide_gen[name] = (hide_gen[name] or 0) + 1
+	local gen = hide_gen[name]
+	refresh_player(player)
+	core.after(CHAT_TIMEOUT, function()
+		local p = core.get_player_by_name(name)
+		if p and hide_gen[name] == gen then
+			visible[name] = nil
+			refresh_player(p)
+		end
+	end)
 end
 
-local function add_message(name, message)
-	messages[#messages + 1] = {name = name or "", text = message or ""}
+-- to: a player name for a private message, nil for everyone
+local function add_message(name, message, to)
+	messages[#messages + 1] = {name = name or "", text = message or "", to = to}
 	while #messages > MAX_HISTORY do
 		table.remove(messages, 1)
 	end
-	visible = true
-	hide_gen = hide_gen + 1
-	local gen = hide_gen
-	refresh_all()
-	core.after(CHAT_TIMEOUT, function()
-		if hide_gen == gen then
-			visible = false
-			refresh_all()
+	if to then
+		local player = core.get_player_by_name(to)
+		if player then
+			show_recent(player)
 		end
-	end)
+	else
+		for _, player in ipairs(core.get_connected_players()) do
+			show_recent(player)
+		end
+	end
+end
+
+-- Server-side English, so translation escapes are not split by the word wrap
+local function plain(text)
+	return core.get_translated_string("en", tostring(text or ""))
+end
+
+-- System messages (join/leave, command replies, mods) also go to the engine chat and its log
+local engine_send_all, engine_send_player = core.chat_send_all, core.chat_send_player
+
+function core.chat_send_all(text, ...)
+	engine_send_all(text, ...)
+	add_message("", plain(text))
+end
+
+function core.chat_send_player(name, text, ...)
+	engine_send_player(name, text, ...)
+	add_message("", plain(text), name)
 end
 
 -- Player said something: echo it into our display. Do not return true, so the
@@ -225,6 +274,7 @@ core.register_on_leaveplayer(function(player)
 		player:hud_remove(bid)
 		bg_huds[name] = nil
 	end
+	visible[name], hide_gen[name] = nil, nil
 	forget_settings(name)
 end)
 

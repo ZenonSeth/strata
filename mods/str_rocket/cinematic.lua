@@ -753,6 +753,7 @@ function str_rocket.play_launch(player, base, opts)
 	if not str_machine.set_cutscene(player, true) then
 		return false, "No machine to leave."
 	end
+	str_playtime.record_ending(name, "rocket")
 	local from = math.max(0, math.min(opts.from or 0, T_BLACK))
 	local scene = {
 		path = make_path(base), from = from, elapsed = 0, on_end = opts.on_end, sent = {}, event = 1, next_plume = 0,
