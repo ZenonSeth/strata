@@ -160,13 +160,6 @@ str_hud.register_text(DEPTH_HUD, {
 	mode = "vehicle", mono = true,
 })
 
--- Top left: the slice the machine is in, when there is more than one
-local SLICE_HUD = "str_machine:slice"
-str_hud.register_text(SLICE_HUD, {
-	position = {x = 0, y = 0}, offset = {x = 90, y = 22}, size = 1.3, color = 0xA89F8C,
-	mode = "vehicle", mono = true,
-})
-
 local SPEED_HUD = "str_machine:vertical_speed"
 str_hud.register_text(SPEED_HUD, {
 	position = {x = 0.5, y = 0}, offset = {x = 120, y = 22}, size = 1.3, color = 0xFFFFFF,
@@ -218,8 +211,6 @@ local function update_depth(player, pos)
 		text = text .. dim("  |  Z: ") .. value(behind)
 	end
 	str_hud.set_text(player, DEPTH_HUD, text)
-	str_hud.set_text(player, SLICE_HUD, slices.count() > 1
-		and (dim("Slice: ") .. value((slices.index(pos.z) or 0) + 1)) or "")
 	local name = player:get_player_name()
 	local depth, old = -y, last_depth[name]
 	if depth ~= old then
