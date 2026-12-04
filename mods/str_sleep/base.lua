@@ -4,12 +4,13 @@ local FADE = 0.6
 local NIGHT = 2
 local PAD = 0.6
 local WIDTH = 9
-local TEXT_H = 2.2
+local TEXT_H = 2.6
 local BUTTON_W, BUTTON_H, BUTTON_GAP = 3, 0.8, 0.4
 local MESSAGE_Y = str_gui.CONTENT_Y + TEXT_H + 0.3
 local HEIGHT = MESSAGE_Y + 0.5 + BUTTON_H + 0.4
-local TEXT = "Sleep until morning?\n\nThe ground below the surface regenerates: dug tunnels and anything left "
-	.. "in the ground are gone. Elevator stops and waypoints stay."
+-- %s: the slice
+local TEXT = "Sleep until morning?\n\nThe ground below the surface of %s regenerates: dug tunnels and anything "
+	.. "left in the ground are gone. Elevator stops and waypoints stay. Other slices are not affected."
 
 local esc = core.formspec_escape
 
@@ -21,9 +22,14 @@ local sleepers = {}
 local function show(name)
 	local left = (WIDTH - 2 * BUTTON_W - BUTTON_GAP) / 2
 	local buttons_y = HEIGHT - BUTTON_H - 0.4
+	local player = core.get_player_by_name(name)
+	if not player then
+		return
+	end
 	local fs = {
 		str_gui.header(WIDTH, HEIGHT, "Bed"),
-		("textarea[%g,%g;%g,%g;;;%s]"):format(PAD, str_gui.CONTENT_Y, WIDTH - 2 * PAD, TEXT_H, esc(TEXT)),
+		("textarea[%g,%g;%g,%g;;;%s]"):format(PAD, str_gui.CONTENT_Y, WIDTH - 2 * PAD, TEXT_H,
+			esc(TEXT:format(str_slices.label(str_slices.get(player))))),
 		("label[%g,%g;%s]"):format(PAD, MESSAGE_Y, esc(messages[name] or "")),
 		("button[%g,%g;%g,%g;sleep;Sleep]"):format(left, buttons_y, BUTTON_W, BUTTON_H),
 		("button_exit[%g,%g;%g,%g;cancel;Cancel]"):format(left + BUTTON_W + BUTTON_GAP, buttons_y, BUTTON_W, BUTTON_H),
@@ -59,7 +65,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	if sleepers[name] then
 		return
 	end
-	local cycle, problem = str_sleep.reset_world()
+	local cycle, problem = str_sleep.reset_world(str_slices.get(player))
 	if not cycle then
 		messages[name] = problem
 		show(name)

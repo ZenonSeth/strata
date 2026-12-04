@@ -10,8 +10,7 @@ local function hull_index(player)
 	end
 end
 
-local constants = str_utils.constants
-local PAD = vector.new(constants.shop_x, constants.surface_y + 1, constants.slice_z)
+local slices = str_utils.slices
 
 local function open_spot(pos)
 	local node = core.get_node(pos)
@@ -19,7 +18,7 @@ local function open_spot(pos)
 	return node.name ~= "ignore" and def and not def.walkable and def.liquidtype == "none"
 end
 
-local function random_spot()
+local function random_spot(PAD)
 	local radius = str_consumables.teleport_radius
 	for _ = 1, 200 do
 		local pos = vector.offset(PAD, math.random(-radius, radius), math.random(-radius, radius), 0)
@@ -31,11 +30,14 @@ end
 
 local use = {
 	teleport = function(player, def)
+		-- The shop pad of the slice the machine is in
+		local at = str_machine.get_pos(player)
+		local PAD = slices.start_pos(at and slices.index(at.z) or 0)
 		local target = PAD
 		if not def.stable then
 			local radius = str_consumables.teleport_radius
 			core.load_area(vector.offset(PAD, -radius, -radius, 0), vector.offset(PAD, radius, radius, 0))
-			target = random_spot()
+			target = random_spot(PAD)
 			if not target then
 				str_utils.show_popup(player:get_player_name(), "The teleporter fizzles. Try again.", 2, true)
 				return false

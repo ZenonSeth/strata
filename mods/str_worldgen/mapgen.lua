@@ -1,6 +1,6 @@
 local constants = dofile(core.get_modpath("str_utils") .. "/constants.lua")
+local slices = dofile(core.get_modpath("str_utils") .. "/slices.lua")
 local surface_y = constants.surface_y
-local slice_z = constants.slice_z
 local half_width = constants.world_half_width
 
 local terrain = dofile(core.get_modpath("str_worldgen") .. "/terrain.lua")
@@ -13,26 +13,32 @@ local param2 = {}
 core.register_on_generated(function(vm, minp, maxp)
 	vm:get_data(data)
 	vm:get_param2_data(param2)
-	terrain.generate(data, param2, VoxelArea(vm:get_emerged_area()), minp, maxp,
-		(core.ipc_get("str_worldgen:cycles") or {})[slice_z] or 0)
+	local cycles = core.ipc_get("str_worldgen:cycles") or {}
+	local area = VoxelArea(vm:get_emerged_area())
+	for _, i in ipairs(slices.overlapping(minp.z, maxp.z)) do
+		terrain.generate(data, param2, area, minp, maxp, cycles[slices.z(i)] or 0, i)
+	end
 	vm:set_data(data)
 	vm:set_param2_data(param2)
 	vm:calc_lighting()
 end)
 
--- Writes {x, y, content id, z (default: the slice)} entries into generated chunks
+-- Writes {x, y, content id, z offset from the slice (default 0)} entries into every slice in generated chunks
 local function make_placer(nodes)
 	return function(vm, minp, maxp)
 		local area
-		for _, n in ipairs(nodes) do
-			local x, y, id, z = n[1], n[2], n[3], n[4] or slice_z
-			if x >= minp.x and x <= maxp.x and y >= minp.y and y <= maxp.y
-					and z >= minp.z and z <= maxp.z then
-				if not area then
-					vm:get_data(data)
-					area = VoxelArea(vm:get_emerged_area())
+		for _, i in ipairs(slices.overlapping(minp.z, maxp.z)) do
+			local slice_z = slices.z(i)
+			for _, n in ipairs(nodes) do
+				local x, y, id, z = n[1], n[2], n[3], slice_z + (n[4] or 0)
+				if x >= minp.x and x <= maxp.x and y >= minp.y and y <= maxp.y
+						and z >= minp.z and z <= maxp.z then
+					if not area then
+						vm:get_data(data)
+						area = VoxelArea(vm:get_emerged_area())
+					end
+					data[area:index(x, y, z)] = id
 				end
-				data[area:index(x, y, z)] = id
 			end
 		end
 		if area then
@@ -56,7 +62,7 @@ do
 	local function building(x, columns, pad_id)
 		for dx, column in ipairs(columns) do
 			for dy, part in ipairs(column) do
-				buildings[#buildings + 1] = {x + dx - 1, surface_y + dy, id("str_buildings:" .. part), slice_z + 1}
+				buildings[#buildings + 1] = {x + dx - 1, surface_y + dy, id("str_buildings:" .. part), 1}
 			end
 			buildings[#buildings + 1] = {x + dx - 1, surface_y, id("str_pads:pad_" .. pad_id)}
 		end
@@ -132,20 +138,14 @@ for _, n in ipairs(buildings) do
 		end
 	end
 end
-local CLEAR_Z_MAX = slice_z + 2
+-- Rows behind the slice up to this offset keep the building columns clear
+local CLEAR_DZ = 2
 
-core.register_on_generated(function(vm, minp, maxp)
-	local z0, z1 = math.max(minp.z, slice_z + 1), math.min(maxp.z, slice_z + DECOR_DEPTH)
-	if maxp.y <= surface_y or minp.y > HILL_TOP + 1 or z0 > z1 then
-		return
-	end
-	vm:get_data(data)
-	vm:get_param2_data(param2)
-	local area = VoxelArea(vm:get_emerged_area())
+local function decorate(area, minp, maxp, slice_z, z0, z1)
 	local size = {x = maxp.x - minp.x + 1, y = z1 - z0 + 1, z = 1}
 	local tree_map = ValueNoiseMap(TREE_NOISE, size):get_2d_map_flat({x = minp.x, y = z0})
 	local bush_map = ValueNoiseMap(BUSH_NOISE, size):get_2d_map_flat({x = minp.x, y = z0})
-	local hills = hill_map(minp.x, maxp.x, z0, z1)
+	local hills = hill_map(minp.x, maxp.x, z0, z1, slice_z)
 	local edges = edge_map(minp.x, maxp.x, z0, z1)
 	for z = z0, z1 do
 		for x = math.max(minp.x, -half_width), math.min(maxp.x, half_width) do
@@ -154,7 +154,7 @@ core.register_on_generated(function(vm, minp, maxp)
 			local biome = biome_at(x, edges[ni])
 			local inside = y >= minp.y and y <= maxp.y
 			local i = inside and area:index(x, y, z)
-			local free = inside and not (z <= CLEAR_Z_MAX and keep_clear_x[x])
+			local free = inside and not (z - slice_z <= CLEAR_DZ and keep_clear_x[x])
 			if free and y < maxp.y and cell_random(x, z, 4) < patch_chance(TREE_LEVELS, tree_map[ni]) then
 				local tree = trees[biome]
 				data[i] = tree.base
@@ -171,6 +171,28 @@ core.register_on_generated(function(vm, minp, maxp)
 				param2[i] = 8 + math.floor(cell_random(x, z, 3) * 4)
 			end
 		end
+	end
+end
+
+core.register_on_generated(function(vm, minp, maxp)
+	if maxp.y <= surface_y or minp.y > HILL_TOP + 1 then
+		return
+	end
+	local area
+	for _, i in ipairs(slices.overlapping(minp.z, maxp.z)) do
+		local slice_z = slices.z(i)
+		local z0, z1 = math.max(minp.z, slice_z + 1), math.min(maxp.z, slice_z + DECOR_DEPTH)
+		if z0 <= z1 then
+			if not area then
+				vm:get_data(data)
+				vm:get_param2_data(param2)
+				area = VoxelArea(vm:get_emerged_area())
+			end
+			decorate(area, minp, maxp, slice_z, z0, z1)
+		end
+	end
+	if not area then
+		return
 	end
 	vm:set_data(data)
 	vm:set_param2_data(param2)

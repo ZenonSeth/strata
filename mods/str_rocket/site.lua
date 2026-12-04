@@ -2,8 +2,9 @@
 -- left click to confirm, and fence nodes mark out the site for good
 local constants = str_utils.constants
 local SURFACE_Y = constants.surface_y
-local MIN_Z = constants.slice_z + 2
-local MAX_Z = constants.slice_z + constants.back_depth
+-- Site cells must lie this far behind their slice's gameplay row, up to the end of the terrain
+local MIN_DZ = 2
+local MAX_DZ = constants.back_depth
 local HALF_WIDTH = constants.world_half_width
 local POINT_RANGE = 24
 local INTERVAL = 0.1
@@ -185,10 +186,11 @@ end
 -- Checks the footprint on the pointed ground node; returns the site cells (one above the ground) or nil and why
 local function check(kind, ground)
 	local list = cells(kind, vector.offset(ground, 0, 1, 0))
+	local slice_z = str_utils.slices.base_z(ground.z)
 	for _, pos in ipairs(list) do
-		if pos.z < MIN_Z then
+		if pos.z < slice_z + MIN_DZ then
 			return nil, "Too close to the slice"
-		elseif pos.z > MAX_Z or math.abs(pos.x) > HALF_WIDTH then
+		elseif pos.z > slice_z + MAX_DZ or math.abs(pos.x) > HALF_WIDTH then
 			return nil, "Too far out"
 		end
 	end

@@ -1,6 +1,6 @@
 local FORMNAME = "str_elevators:main"
 local META_NODE, META_PARAM2 = "str_elevators:backing", "str_elevators:backing_param2"
-local SLICE_Z = str_utils.constants.slice_z
+local slices = str_utils.slices
 local SURFACE_Y = str_utils.constants.surface_y
 local MIN_DISTANCE = str_elevators.MIN_DISTANCE
 local MIN_X_DISTANCE = str_elevators.MIN_X_DISTANCE
@@ -100,7 +100,7 @@ str_elevators.put, str_elevators.restore = put, restore
 -- Cell behind the machine, or nil if the machine is not driving
 local function target_pos(player)
 	local pos = str_machine.get_pos(player)
-	return pos and vector.round(vector.new(pos.x, pos.y, SLICE_Z + 1))
+	return pos and vector.round(vector.new(pos.x, pos.y, slices.base_z(pos.z) + 1))
 end
 
 -- Window state per player: {kind, x, y (the stop, or the surface station's lower node), confirm, message, scroll}
@@ -113,12 +113,12 @@ local function station_at(pos)
 		return nil
 	end
 	local y = name == "str_elevators:surface_high" and pos.y - 1 or pos.y
-	return {kind = kind, x = pos.x, y = y}
+	return {kind = kind, x = pos.x, y = y, slice = slices.index(pos.z) or 0}
 end
 
 -- The nodes that make up a station
 local function station_nodes(st)
-	local pos = vector.new(st.x, st.y, SLICE_Z + 1)
+	local pos = vector.new(st.x, st.y, slices.z(st.slice) + 1)
 	if st.kind == "surface" then
 		return {pos, offset_y(pos, 1)}
 	end
@@ -156,7 +156,7 @@ local function stop_record(net, y)
 end
 
 local function stop_node_meta(st)
-	return core.get_meta(vector.new(st.x, st.y, SLICE_Z + 1))
+	return core.get_meta(vector.new(st.x, st.y, slices.z(st.slice) + 1))
 end
 
 -- The network's owner for a surface station, the stop's own for a stop; "" when unknown
@@ -193,7 +193,7 @@ local function claim(st, net, name)
 		stop_node_meta(st):set_string(OWNER_META, name)
 	end
 	if changed then
-		str_elevators.save_network(st.x, net)
+		str_elevators.save_network(st.x, st.slice, net)
 	end
 end
 
@@ -350,7 +350,7 @@ end
 
 local function build(player_name)
 	local st = open_at[player_name]
-	local net = str_elevators.get_network(st.x)
+	local net = str_elevators.get_network(st.x, st.slice)
 	local title = st.kind == "surface" and "Elevator - Surface station" or "Elevator stop"
 	local pickup = can_pick_up(st, net, player_name)
 	local live = is_live(st, net)
@@ -407,7 +407,7 @@ local function open(player, pos)
 	if not st or str_elevators.is_traveling(name) then
 		return
 	end
-	local net = str_elevators.get_network(st.x)
+	local net = str_elevators.get_network(st.x, st.slice)
 	claim(st, net, name)
 	if is_live(st, net) and not can_ride(net, name) and not can_pick_up(st, net, name) then
 		str_utils.show_popup(name, "This elevator is private.", 2, true)
@@ -421,7 +421,7 @@ str_interact.register("elevator", {label = "Elevator", on_use = open})
 
 local function pick_up(player, st)
 	local name = player:get_player_name()
-	local net = str_elevators.get_network(st.x)
+	local net = str_elevators.get_network(st.x, st.slice)
 	if not can_pick_up(st, net, name) then
 		return
 	end
@@ -439,12 +439,12 @@ local function pick_up(player, st)
 		restore(pos)
 	end
 	if st.kind == "surface" then
-		str_elevators.save_network(st.x, nil)
+		str_elevators.save_network(st.x, st.slice, nil)
 	elseif net then
 		local i = str_elevators.stop_index(net, st.y)
 		if i then
 			table.remove(net.stops, i)
-			str_elevators.save_network(st.x, net)
+			str_elevators.save_network(st.x, st.slice, net)
 		end
 	end
 	str_hotbar.give(player, stack)
@@ -453,18 +453,18 @@ local function pick_up(player, st)
 end
 
 local function rename(st, text, player_name)
-	local net = str_elevators.get_network(st.x)
+	local net = str_elevators.get_network(st.x, st.slice)
 	local i = net and str_elevators.stop_index(net, st.y)
 	local clean = text:gsub("[^%w _'%-%.]", ""):sub(1, NAME_MAX):match("^%s*(.-)%s*$")
 	if not i or clean == "" or net.stops[i].owner ~= player_name then
 		return
 	end
 	net.stops[i].name = clean
-	str_elevators.save_network(st.x, net)
+	str_elevators.save_network(st.x, st.slice, net)
 end
 
 local function go(player, st, target_y)
-	local net = str_elevators.get_network(st.x)
+	local net = str_elevators.get_network(st.x, st.slice)
 	if not net or not is_live(st, net) or not target_y or not can_ride(net, player:get_player_name()) then
 		return
 	end
@@ -473,7 +473,7 @@ local function go(player, st, target_y)
 			local name = player:get_player_name()
 			open_at[name] = nil
 			core.close_formspec(name, FORMNAME)
-			str_elevators.travel(player, st.x, st.y, dest.y)
+			str_elevators.travel(player, st.x, st.y, dest.y, st.slice)
 			return
 		end
 	end
@@ -503,17 +503,17 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		rename(st, fields.name or "", name)
 		show(name)
 	elseif fields.access then
-		local net = str_elevators.get_network(st.x)
+		local net = str_elevators.get_network(st.x, st.slice)
 		if st.kind == "surface" and net and net.owner == name then
 			net.private = not net.private
-			str_elevators.save_network(st.x, net)
+			str_elevators.save_network(st.x, st.slice, net)
 		end
 		show(name)
 	else
 		for key in pairs(fields) do
 			local idx = tonumber(key:match("^dest_(%d+)$"))
 			if idx then
-				local net = str_elevators.get_network(st.x)
+				local net = str_elevators.get_network(st.x, st.slice)
 				local dest = net and destinations(st, net)[idx]
 				if dest and not dest.current then
 					go(player, st, dest.y)
@@ -534,11 +534,12 @@ local function place_surface(player, pos)
 	if pos.y < SURFACE_Y then
 		return "A surface station must be at or above the surface."
 	end
-	if str_elevators.get_network(pos.x) then
+	local slice = slices.index(pos.z) or 0
+	if str_elevators.get_network(pos.x, slice) then
 		return "This column already has a surface station."
 	end
 	local player_name = player:get_player_name()
-	if str_elevators.network_within(pos.x, MIN_X_DISTANCE, player_name) then
+	if str_elevators.network_within(pos.x, MIN_X_DISTANCE, player_name, slice) then
 		return ("Your surface stations must be %d metres apart."):format(MIN_X_DISTANCE)
 	end
 	local upper = offset_y(pos, 1)
@@ -551,14 +552,15 @@ local function place_surface(player, pos)
 	end
 	put(pos, "str_elevators:surface_low")
 	put(upper, "str_elevators:surface_high")
-	str_elevators.save_network(pos.x, {top = pos.y, stops = {}, counter = 0, owner = player_name, private = false})
+	str_elevators.save_network(pos.x, slice, {top = pos.y, stops = {}, counter = 0, owner = player_name, private = false})
 end
 
 local function place_stop(player, pos)
 	if pos.y >= SURFACE_Y then
 		return "A stop must be below the surface."
 	end
-	local net = str_elevators.get_network(pos.x)
+	local slice = slices.index(pos.z) or 0
+	local net = str_elevators.get_network(pos.x, slice)
 	if not net then
 		return "A stop needs a surface station in this column."
 	end
@@ -581,7 +583,7 @@ local function place_stop(player, pos)
 	end
 	net.counter = (net.counter or 0) + 1
 	net.stops[#net.stops + 1] = {y = pos.y, name = "Stop " .. net.counter, owner = player_name}
-	str_elevators.save_network(pos.x, net)
+	str_elevators.save_network(pos.x, slice, net)
 	put(pos, "str_elevators:stop")
 	core.get_meta(pos):set_string(OWNER_META, player_name)
 	open(player, pos)
@@ -617,9 +619,9 @@ register_item("surface", "Elevator Surface Station\nPlaced behind the machine at
 register_item("stop", "Elevator Stop\nPlaced behind the machine below a surface station in the same column",
 	"str_elevators_stop.png", place_stop)
 
--- Node the network in column x expects at y, and the stop record there
-local function expected_node(x, y)
-	local net = str_elevators.get_network(x)
+-- Node the network in column x of the slice expects at y, and the stop record there
+local function expected_node(x, y, slice)
+	local net = str_elevators.get_network(x, slice)
 	if not net then
 		return nil
 	end
@@ -632,9 +634,9 @@ local function expected_node(x, y)
 	return stop and "str_elevators:stop", stop
 end
 
-local function restore_station(x, y)
-	local pos = vector.new(x, y, SLICE_Z + 1)
-	local name, stop = expected_node(x, y)
+local function restore_station(x, y, slice)
+	local pos = vector.new(x, y, slices.z(slice) + 1)
+	local name, stop = expected_node(x, y, slice)
 	if not name or core.get_node(pos).name == name or not is_clearable(pos) then
 		return
 	end
@@ -653,10 +655,10 @@ core.after(0, function()
 			ys[#ys + 1] = stop.y
 		end
 		for _, y in ipairs(ys) do
-			local pos = vector.new(entry.x, y, SLICE_Z + 1)
+			local pos = vector.new(entry.x, y, slices.z(entry.slice) + 1)
 			core.emerge_area(pos, pos, function(_, _, remaining)
 				if remaining == 0 then
-					restore_station(entry.x, y)
+					restore_station(entry.x, y, entry.slice)
 				end
 			end)
 		end

@@ -1,5 +1,5 @@
 local NODE = "str_platforms:platform"
-local SLICE_Z = str_utils.constants.slice_z
+local slice_z = str_utils.slices.base_z
 
 local ground = {}
 for _, stratum in ipairs(str_nodes.data.strata) do
@@ -45,7 +45,7 @@ core.register_craftitem(NODE, {
 		if not at then
 			return
 		end
-		local pos = vector.new(math.floor(at.x + 0.5), math.floor(at.y + 0.5) - 1, SLICE_Z)
+		local pos = vector.new(math.floor(at.x + 0.5), math.floor(at.y + 0.5) - 1, slice_z(at.z))
 		local current = core.get_node(pos).name
 		local current_def = core.registered_nodes[current]
 		local liquid = current_def and (current_def.liquidtype or "none") ~= "none"

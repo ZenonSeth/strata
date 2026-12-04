@@ -1,4 +1,4 @@
-local SLICE_Z = str_utils.constants.slice_z
+local slices = str_utils.slices
 
 -- Nodes per second of the virtual ride, the shortest ride, the fade to black, and how long to wait for the map
 local SPEED = 300
@@ -26,18 +26,21 @@ local function set_alpha(player, trip, alpha)
 end
 
 -- Fades to black, moves the machine once the map is there, waits the ride time and cuts the black away
-function str_elevators.travel(player, x, from_y, to_y)
-	str_elevators.travel_to(player, vector.new(x, to_y, SLICE_Z), math.abs(to_y - from_y))
+function str_elevators.travel(player, x, from_y, to_y, slice)
+	str_elevators.travel_to(player, vector.new(x, to_y, slices.z(slice or 0)), math.abs(to_y - from_y))
 end
 
--- Same ride to any dest cell; distance is the length of the ride in nodes
-function str_elevators.travel_to(player, dest, distance)
+-- Same ride to any dest cell; distance is the length of the ride in nodes. opts (optional):
+-- on_arrive = fn(player) right after the machine is moved, silent = true for no ride sounds.
+-- Returns false if a trip is already under way.
+function str_elevators.travel_to(player, dest, distance, opts)
 	local name = player:get_player_name()
 	if trips[name] then
-		return
+		return false
 	end
+	opts = opts or {}
 	local trip = {
-		phase = "in", t = 0, dest = dest, ready = false,
+		phase = "in", t = 0, dest = dest, ready = false, on_arrive = opts.on_arrive, silent = opts.silent,
 		duration = math.max(MIN_TIME, distance / SPEED),
 		hud = player:hud_add({
 			type = "image", position = {x = 0.5, y = 0.5}, alignment = {x = 0, y = 0},
@@ -52,8 +55,11 @@ function str_elevators.travel_to(player, dest, distance)
 			end
 		end)
 	str_machine.set_frozen(player, true)
-	str_audio.sfx.start_loop(player, "elevator", "elevator_loop")
+	if not trip.silent then
+		str_audio.sfx.start_loop(player, "elevator", "elevator_loop")
+	end
 	trips[name] = trip
+	return true
 end
 
 -- The machine arrives in an empty cell whatever was there
@@ -88,13 +94,18 @@ core.register_globalstep(function(dtime)
 					clear(trip.dest)
 					str_machine.teleport(player, trip.dest)
 					trip.arrived = true
+					if trip.on_arrive then
+						trip.on_arrive(player)
+					end
 				end
 				local timed_out = trip.t >= trip.duration + MAP_TIMEOUT
 				if trip.arrived and (timed_out or trip.t >= trip.duration
 						and core.compare_block_status(trip.dest, "active")) then
 					clear(trip.dest)
-					str_audio.sfx.stop_loop(player, "elevator")
-					str_audio.sfx.play("elevator_ding", {player = player})
+					if not trip.silent then
+						str_audio.sfx.stop_loop(player, "elevator")
+						str_audio.sfx.play("elevator_ding", {player = player})
+					end
 					finish(player, name, trip)
 				elseif timed_out then
 					finish(player, name, trip)

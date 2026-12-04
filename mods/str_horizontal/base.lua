@@ -1,7 +1,7 @@
 local FORMNAME = "str_horizontal:main"
 local NODE = "str_horizontal:waypoint"
 local ITEM = "str_horizontal:waypoint"
-local SLICE_Z = str_utils.constants.slice_z
+local slices = str_utils.slices
 local SURFACE_Y = str_utils.constants.surface_y
 local MIN_DISTANCE = str_horizontal.MIN_DISTANCE
 local NAME_MAX = 24
@@ -17,20 +17,20 @@ core.register_node(NODE, {
 	str_interact = "waypoint",
 })
 
-local function node_pos(x, y)
-	return vector.new(x, y, SLICE_Z + 1)
+local function node_pos(x, y, slice)
+	return vector.new(x, y, slices.z(slice) + 1)
 end
 
 local function target_pos(player)
 	local pos = str_machine.get_pos(player)
-	return pos and vector.round(vector.new(pos.x, pos.y, SLICE_Z + 1))
+	return pos and vector.round(vector.new(pos.x, pos.y, slices.base_z(pos.z) + 1))
 end
 
 -- Window state per player: {x, y, selected (x of the chosen destination), message}
 local open_at = {}
 
 local function still_there(st)
-	return core.get_node(node_pos(st.x, st.y)).name == NODE and str_horizontal.get(st.x) ~= nil
+	return core.get_node(node_pos(st.x, st.y, st.slice)).name == NODE and str_horizontal.get(st.x, st.slice) ~= nil
 end
 
 -- Private waypoints are only shown to their owner
@@ -41,7 +41,7 @@ end
 -- Every waypoint the player may use, nearest first, so the current one (marked) leads the list
 local function destinations(st, player_name)
 	local list = {}
-	for _, wp in ipairs(str_horizontal.all()) do
+	for _, wp in ipairs(str_horizontal.all(st.slice)) do
 		if visible(wp, player_name) then
 			wp.distance = math.abs(wp.x - st.x)
 			wp.current = wp.x == st.x
@@ -66,7 +66,7 @@ local ACCESS_W = 3.4
 
 local function build(player_name)
 	local st = open_at[player_name]
-	local wp = str_horizontal.get(st.x)
+	local wp = str_horizontal.get(st.x, st.slice)
 	local own = wp.owner == player_name
 	local height = HEIGHT + (own and ROW_H + 0.3 or 0)
 	local fs = {str_gui.header(WIDTH, height, "Waypoint")}
@@ -122,19 +122,20 @@ end
 
 local function open(player, pos)
 	local name = player:get_player_name()
-	local wp = str_horizontal.get(pos.x)
+	local slice = slices.index(pos.z) or 0
+	local wp = str_horizontal.get(pos.x, slice)
 	if core.get_node(pos).name ~= NODE or str_elevators.is_traveling(name) or not wp then
 		return
 	end
 	if not wp.owner then
 		wp.owner = name
-		str_horizontal.save(pos.x, wp)
+		str_horizontal.save(pos.x, slice, wp)
 	end
 	if not visible(wp, name) then
 		str_utils.show_popup(name, "This waypoint is private.", 2, true)
 		return
 	end
-	open_at[name] = {x = pos.x, y = pos.y}
+	open_at[name] = {x = pos.x, y = pos.y, slice = slice}
 	show(name)
 end
 
@@ -142,7 +143,7 @@ str_interact.register("waypoint", {label = "Waypoint", on_use = open})
 
 local function pick_up(player, st)
 	local name = player:get_player_name()
-	local wp = str_horizontal.get(st.x)
+	local wp = str_horizontal.get(st.x, st.slice)
 	if not wp or wp.owner ~= name then
 		return
 	end
@@ -151,21 +152,21 @@ local function pick_up(player, st)
 		show(name, "Your inventory is full.")
 		return
 	end
-	str_elevators.restore(node_pos(st.x, st.y))
-	str_horizontal.save(st.x, nil)
+	str_elevators.restore(node_pos(st.x, st.y, st.slice))
+	str_horizontal.save(st.x, st.slice, nil)
 	str_hotbar.give(player, stack)
 	open_at[name] = nil
 	core.close_formspec(name, FORMNAME)
 end
 
 local function rename(st, text, player_name)
-	local wp = str_horizontal.get(st.x)
+	local wp = str_horizontal.get(st.x, st.slice)
 	local clean = text:gsub("[^%w _'%-%.]", ""):sub(1, NAME_MAX):match("^%s*(.-)%s*$")
 	if not wp or clean == "" or wp.owner ~= player_name then
 		return
 	end
 	wp.name = clean
-	str_horizontal.save(st.x, wp)
+	str_horizontal.save(st.x, st.slice, wp)
 end
 
 local function go(player, st)
@@ -177,7 +178,7 @@ local function go(player, st)
 		if dest.x == st.selected and not dest.current then
 			open_at[name] = nil
 			core.close_formspec(name, FORMNAME)
-			str_elevators.travel_to(player, vector.new(dest.x, dest.y, SLICE_Z), dest.distance)
+			str_elevators.travel_to(player, vector.new(dest.x, dest.y, slices.z(st.slice)), dest.distance)
 			return
 		end
 	end
@@ -204,7 +205,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		rename(st, fields.name or "", name)
 		show(name)
 	elseif fields.access then
-		if str_horizontal.get(st.x).owner == name then
+		if str_horizontal.get(st.x, st.slice).owner == name then
 			str_horizontal.set_private(name, not str_horizontal.is_private(name))
 		end
 		show(name)
@@ -234,10 +235,11 @@ local function place(player, pos)
 		return "A waypoint must be at or above the surface."
 	end
 	local player_name = player:get_player_name()
-	if str_horizontal.get(pos.x) then
+	local slice = slices.index(pos.z) or 0
+	if str_horizontal.get(pos.x, slice) then
 		return "This column already has a waypoint."
 	end
-	if str_horizontal.within(pos.x, MIN_DISTANCE, player_name) then
+	if str_horizontal.within(pos.x, MIN_DISTANCE, player_name, slice) then
 		return ("Your waypoints must be %d metres apart."):format(MIN_DISTANCE)
 	end
 	if not (str_elevators.is_ground(vector.offset(pos, 0, -1, 0)) and str_elevators.is_clearable(pos)) then
@@ -247,7 +249,7 @@ local function place(player, pos)
 		return "A cargo crate is in the way."
 	end
 	str_elevators.put(pos, NODE)
-	str_horizontal.save(pos.x, {y = pos.y, name = "Waypoint " .. str_horizontal.next_number(), owner = player_name})
+	str_horizontal.save(pos.x, slice, {y = pos.y, name = "Waypoint " .. str_horizontal.next_number(), owner = player_name})
 	open(player, pos)
 end
 
@@ -277,9 +279,9 @@ core.register_craftitem(ITEM, {
 -- Waypoints lost while their record stayed come back on start
 core.after(0, function()
 	for _, wp in ipairs(str_horizontal.all()) do
-		local pos = node_pos(wp.x, wp.y)
+		local pos = node_pos(wp.x, wp.y, wp.slice)
 		core.emerge_area(pos, pos, function(_, _, remaining)
-			local now = remaining == 0 and str_horizontal.get(wp.x)
+			local now = remaining == 0 and str_horizontal.get(wp.x, wp.slice)
 			if now and now.y == wp.y and core.get_node(pos).name ~= NODE and str_elevators.is_clearable(pos) then
 				str_elevators.put(pos, NODE)
 				core.log("action", "str_horizontal: put back missing waypoint at " .. core.pos_to_string(pos))

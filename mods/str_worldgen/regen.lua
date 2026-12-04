@@ -1,8 +1,5 @@
 local BLOCK = core.MAP_BLOCKSIZE
-local SLICE_Z = str_utils.constants.slice_z
--- The liquid stop layer, whose node at each mapblock's lowest x and y corner holds the cycle mark
-local MARK_Z = SLICE_Z - 1
-local SLICE_BLOCK_Z = math.floor(MARK_Z / BLOCK)
+local slices = str_utils.slices
 
 -- Loaded on first use, once every node is registered
 local terrain, c_air
@@ -14,9 +11,14 @@ function str_worldgen.register_on_regenerate(fn)
 	regen_listeners[#regen_listeners + 1] = fn
 end
 
--- The cycle mark (mod 256) of slice mapblock bp, or nil if it has no liquid stop corner
+-- The cycle mark (mod 256) of slice mapblock bp, or nil if it has no liquid stop corner. The mark sits
+-- in the liquid stop layer in front of the slice, at the mapblock's lowest x and y corner.
 function str_worldgen.block_mark(bp)
-	local node = core.get_node(vector.new(bp.x * BLOCK, bp.y * BLOCK, MARK_Z))
+	local i = slices.block_slice(bp.z)
+	if not i then
+		return nil
+	end
+	local node = core.get_node(vector.new(bp.x * BLOCK, bp.y * BLOCK, slices.z(i) - 1))
 	return core.get_item_group(node.name, str_groups.LIQUID_STOP) > 0 and node.param2 or nil
 end
 
@@ -24,16 +26,18 @@ function str_worldgen.current_mark(z)
 	return str_worldgen.get_cycle(z) % 256
 end
 
--- Regenerates slice mapblock bp and the backing wall behind it with the current cycle, clearing
+-- Regenerates slice mapblock bp and the backing wall behind it with its slice's current cycle, clearing
 -- their node meta. Only blocks below y = 0 are touched. Returns the regenerated minp, maxp.
 function str_worldgen.regenerate_block(bp)
-	if bp.y >= 0 or bp.z ~= SLICE_BLOCK_Z then
+	local i = slices.block_slice(bp.z)
+	if bp.y >= 0 or not i then
 		return nil
 	end
+	local slice_z = slices.z(i)
 	terrain = terrain or dofile(str_worldgen.modpath .. "/terrain.lua")
 	c_air = c_air or core.get_content_id("air")
-	local minp = vector.new(bp.x * BLOCK, bp.y * BLOCK, SLICE_BLOCK_Z * BLOCK)
-	local maxp = vector.new(minp.x + BLOCK - 1, minp.y + BLOCK - 1, SLICE_Z + terrain.BACK_DEPTH)
+	local minp = vector.new(bp.x * BLOCK, bp.y * BLOCK, bp.z * BLOCK)
+	local maxp = vector.new(minp.x + BLOCK - 1, minp.y + BLOCK - 1, slice_z + terrain.BACK_DEPTH)
 
 	-- The neighbours are only read (the rock shapes on the edges need them); dst writes just the column
 	local src = core.get_voxel_manip(vector.subtract(minp, 1), vector.add(maxp, 1))
@@ -43,7 +47,7 @@ function str_worldgen.regenerate_block(bp)
 	for i in area:iterp(minp, maxp) do
 		data[i], param2[i] = c_air, 0
 	end
-	terrain.generate(data, param2, area, minp, maxp, str_worldgen.get_cycle(SLICE_Z))
+	terrain.generate(data, param2, area, minp, maxp, str_worldgen.get_cycle(slice_z), i)
 
 	local dst = core.get_voxel_manip(minp, maxp)
 	local dst_area = VoxelArea(dst:get_emerged_area())

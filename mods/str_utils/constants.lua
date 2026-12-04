@@ -5,6 +5,9 @@ return {
 	-- z of the gameplay slice; terrain exists only at and behind it, up to back_depth behind
 	slice_z = 2,
 	back_depth = 100,
+	-- Multiplayer slices: separate dig worlds along z, `pitch` apart (see str_utils/slices.lua). The
+	-- str_slices_count setting picks how many are offered, at most `max`; seconds between two switches
+	slices = {pitch = 256, max = 100, default_count = 20, switch_cooldown = 10},
 	-- The playable world: x runs from -world_half_width to world_half_width, and y from the height
 	-- above the surface down to the depth below it (both in unscaled metres, times DEPTH_SCALE)
 	world_half_width = 2000,

@@ -1,4 +1,4 @@
--- One network per x column, in mod storage:
+-- One network per x column of each slice, in mod storage (slice 0 under the old "net:<x>" keys, others "net:<slice>:<x>"):
 -- {top = y of the surface station, stops = {{y =, name =, owner =}, ...}, counter = n, owner =, private = bool}
 -- Older saves have no owners; the first player to open a station claims them
 local storage = core.get_mod_storage()
@@ -9,17 +9,31 @@ str_elevators.MIN_DISTANCE = 250
 str_elevators.MIN_X_DISTANCE = 200
 
 -- x rounded from just below 0 is -0, which must share the column's key with 0
-local function key(x)
-	return "net:" .. (x == 0 and 0 or x)
+local function key(x, slice)
+	assert(slice, "str_elevators: network key without a slice")
+	x = x == 0 and 0 or x
+	return slice == 0 and ("net:" .. x) or ("net:%d:%s"):format(slice, x)
+end
+
+-- Slice and x of a network key, or nil
+local function parse_key(field)
+	local slice, x = field:match("^net:(%d+):(.+)$")
+	if slice then
+		return tonumber(slice), tonumber(x)
+	end
+	x = tonumber(field:match("^net:(.+)$"))
+	if x then
+		return 0, x
+	end
 end
 
 -- Older saves may hold a column under a non-canonical key ("net:-0")
 for _, field in ipairs(storage:get_keys()) do
-	local x = tonumber(field:match("^net:(.+)$"))
-	if x and key(x) ~= field then
+	local slice, x = parse_key(field)
+	if x and key(x, slice) ~= field then
 		local raw = storage:get_string(field)
-		if storage:get_string(key(x)) == "" then
-			storage:set_string(key(x), raw)
+		if storage:get_string(key(x, slice)) == "" then
+			storage:set_string(key(x, slice), raw)
 		else
 			core.log("warning", ("str_elevators: dropped duplicate network %s: %s"):format(field, raw))
 		end
@@ -27,8 +41,8 @@ for _, field in ipairs(storage:get_keys()) do
 	end
 end
 
-function str_elevators.get_network(x)
-	local raw = storage:get_string(key(x))
+function str_elevators.get_network(x, slice)
+	local raw = storage:get_string(key(x, slice))
 	local net = raw ~= "" and core.parse_json(raw) or nil
 	if net then
 		net.stops = net.stops or {}
@@ -37,16 +51,16 @@ function str_elevators.get_network(x)
 end
 
 -- A nil network deletes it
-function str_elevators.save_network(x, net)
-	storage:set_string(key(x), net and core.write_json(net) or "")
+function str_elevators.save_network(x, slice, net)
+	storage:set_string(key(x, slice), net and core.write_json(net) or "")
 end
 
--- Whether a network of owner (or an unowned one) has its column closer than distance to x
-function str_elevators.network_within(x, distance, owner)
+-- Whether a network of owner (or an unowned one) in the slice has its column closer than distance to x
+function str_elevators.network_within(x, distance, owner, slice)
 	for field in pairs(storage:to_table().fields) do
-		local other = tonumber(field:match("^net:(.+)$"))
-		if other and math.abs(other - x) < distance then
-			local net = str_elevators.get_network(other)
+		local other_slice, other = parse_key(field)
+		if other and other_slice == slice and math.abs(other - x) < distance then
+			local net = str_elevators.get_network(other, slice)
 			if net and (not net.owner or net.owner == owner) then
 				return true
 			end
@@ -55,14 +69,14 @@ function str_elevators.network_within(x, distance, owner)
 	return false
 end
 
--- Every network: {x =, net =}
-function str_elevators.all()
+-- Every network of the slice (of all slices if nil): {slice =, x =, net =}
+function str_elevators.all(slice)
 	local list = {}
 	for field in pairs(storage:to_table().fields) do
-		local x = tonumber(field:match("^net:(.+)$"))
-		local net = x and str_elevators.get_network(x)
+		local s, x = parse_key(field)
+		local net = x and (slice == nil or s == slice) and str_elevators.get_network(x, s)
 		if net then
-			list[#list + 1] = {x = x, net = net}
+			list[#list + 1] = {slice = s, x = x, net = net}
 		end
 	end
 	return list

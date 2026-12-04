@@ -3,7 +3,7 @@
 -- cell, so it is identical in every chunk that touches it.
 return function(world)
 	local constants = dofile(core.get_modpath("str_utils") .. "/constants.lua")
-	local surface_y, slice_z = constants.surface_y, constants.slice_z
+	local surface_y = constants.surface_y
 	local cfg = world.caverns
 	local CELL = 64
 	-- Mean slice cross-section for the size distribution below
@@ -51,7 +51,7 @@ return function(world)
 		return curve[n][2]
 	end
 
-	local function carve(data, area, x0, x1, y0, y1, z0, z1, ox, oy, rx, ry, rz, dseed)
+	local function carve(data, area, x0, x1, y0, y1, z0, z1, ox, oy, rx, ry, rz, dseed, slice_z)
 		local ix, iy = ceil(rx), ceil(ry)
 		local zlo, zhi = math.max(z0, slice_z), math.min(z1, slice_z + ceil(rz))
 		for z = zlo, zhi do
@@ -75,8 +75,8 @@ return function(world)
 		end
 	end
 
-	-- Carves into data inside x0..x1, y0..y1, z0..z1 (must lie inside the emerged area)
-	return function(data, area, x0, x1, y0, y1, z0, z1, salt)
+	-- Carves into data inside x0..x1, y0..y1, z0..z1 (must lie inside the emerged area) of the slice at slice_z
+	return function(data, area, x0, x1, y0, y1, z0, z1, salt, slice_z)
 		if z1 < slice_z then
 			return
 		end
@@ -102,7 +102,7 @@ return function(world)
 							rx, ry = ry, rx
 						end
 						local rz = cfg.min_depth + (cfg.max_depth - cfg.min_depth) * u3 * u3
-						carve(data, area, x0, x1, y0, y1, z0, z1, ox, oy, rx, ry, rz, dseed)
+						carve(data, area, x0, x1, y0, y1, z0, z1, ox, oy, rx, ry, rz, dseed, slice_z)
 					end
 				end
 			end

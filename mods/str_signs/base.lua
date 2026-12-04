@@ -1,7 +1,7 @@
 local FORMNAME = "str_signs:main"
 local ITEM = "str_signs:sign"
 local META_NODE, META_PARAM2 = "str_signs:backing", "str_signs:backing_param2"
-local SLICE_Z = str_utils.constants.slice_z
+local slice_z = str_utils.slices.base_z
 
 local esc = core.formspec_escape
 
@@ -60,7 +60,7 @@ end
 -- Node of the backing cell behind the machine, or nil if the machine is not driving
 local function target_pos(player)
 	local pos = str_machine.get_pos(player)
-	return pos and vector.round(vector.new(pos.x, pos.y, SLICE_Z + 1))
+	return pos and vector.round(vector.new(pos.x, pos.y, slice_z(pos.z) + 1))
 end
 
 -- Positions of the sign each player has open

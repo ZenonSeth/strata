@@ -122,10 +122,17 @@ local LOOK_YAW = 0
 local LOOK_RANGE = math.rad(30)
 local LOOK_MARGIN = math.rad(0.5)
 local SURFACE_Y = str_utils.constants.surface_y
-local SLICE_Z = str_utils.constants.slice_z
+-- The slice a machine is in follows from its z; slice_z is the gameplay row of that slice
+local slices = str_utils.slices
+local slice_z = slices.base_z
 -- Surface mode: the machine drives the rows behind the slice, up to the end of the terrain
-local SURFACE_MIN_Z = SLICE_Z + 1
-local SURFACE_MAX_Z = SLICE_Z + str_utils.constants.back_depth
+local BACK_DEPTH = str_utils.constants.back_depth
+local function surface_min_z(z)
+	return slice_z(z) + 1
+end
+local function surface_max_z(z)
+	return slice_z(z) + BACK_DEPTH
+end
 local WORLD_HALF_WIDTH = str_utils.constants.world_half_width
 -- Seconds Space is held in the slice, above ground, before the machine moves behind it
 local SURFACE_HOLD = 0.4
@@ -138,8 +145,8 @@ local SURFACE_CAM_RATIO = 6 / SURFACE_CAM_DISTANCE
 local CAM_RATIO_SPEED = 1.5
 -- Climbs one-node steps on its own while driving the surface
 local SURFACE_STEP_HEIGHT = 1.1
--- In front of the shop; the machine rests on the ground node, so its centre is one node above it
-local START_POS = vector.new(str_utils.constants.shop_x, SURFACE_Y + 1, SLICE_Z)
+-- In front of slice 0's shop; the machine rests on the ground node, so its centre is one node above it
+local START_POS = slices.start_pos(0)
 -- Machine glow in full daylight; it scales down with the world light level
 local MAX_GLOW = 10
 
@@ -150,6 +157,13 @@ local DEPTH_INTERVAL = 0.2
 local DEPTH_LABEL_COLOR = "#A89F8C"
 str_hud.register_text(DEPTH_HUD, {
 	position = {x = 0.5, y = 0}, offset = {x = -120, y = 22}, size = 1.3, color = 0xA89F8C,
+	mode = "vehicle", mono = true,
+})
+
+-- Top left: the slice the machine is in, when there is more than one
+local SLICE_HUD = "str_machine:slice"
+str_hud.register_text(SLICE_HUD, {
+	position = {x = 0, y = 0}, offset = {x = 90, y = 22}, size = 1.3, color = 0xA89F8C,
 	mode = "vehicle", mono = true,
 })
 
@@ -199,11 +213,13 @@ local function update_depth(player, pos)
 		return core.colorize(DEPTH_LABEL_COLOR, t)
 	end
 	local text = dim(label .. ": ") .. value(math.abs(y) .. "m") .. dim("  |  X: ") .. value(math.floor(pos.x + 0.5))
-	local behind = math.floor(pos.z + 0.5) - SLICE_Z
+	local behind = math.floor(pos.z + 0.5) - slice_z(pos.z)
 	if behind > 0 then
 		text = text .. dim("  |  Z: ") .. value(behind)
 	end
 	str_hud.set_text(player, DEPTH_HUD, text)
+	str_hud.set_text(player, SLICE_HUD, slices.count() > 1
+		and (dim("Slice: ") .. value((slices.index(pos.z) or 0) + 1)) or "")
 	local name = player:get_player_name()
 	local depth, old = -y, last_depth[name]
 	if depth ~= old then
@@ -821,7 +837,7 @@ local function shift_step(session, player, pos, dtime)
 	session.obj:set_pos(vector.new(pos.x, pos.y, z))
 	session.obj:set_velocity(vector.zero())
 	session.shift = nil
-	local surface = z > SLICE_Z + 0.5
+	local surface = z > slice_z(z) + 0.5
 	if surface then
 		set_surface(session, true)
 	else
@@ -840,11 +856,11 @@ local function check_surface_entry(session, pos, control, dtime)
 	end
 	session.jump_time = (session.jump_time or 0) + dtime
 	if session.jump_lock or session.dig or session.jump_time < SURFACE_HOLD
-			or math.floor(pos.y + 0.5) <= SURFACE_Y or not box_clear(pos, SURFACE_MIN_Z) then
+			or math.floor(pos.y + 0.5) <= SURFACE_Y or not box_clear(pos, surface_min_z(pos.z)) then
 		return false
 	end
 	session.jump_lock = true
-	start_shift(session, pos, SURFACE_MIN_Z)
+	start_shift(session, pos, surface_min_z(pos.z))
 	return true
 end
 
@@ -879,7 +895,7 @@ local function slide_trunks(pos, vel, dtime)
 							vel.x, vel.z = vel.x + push * nx, vel.z + push * nz
 							local slip = push * HEAD_ON_SLIP
 							if math.abs(nx) >= math.abs(nz) and math.abs(oz) < HEAD_ON_OFFSET then
-								vel.z = vel.z + (pos.z > SURFACE_MAX_Z - 0.5 and -slip or slip)
+								vel.z = vel.z + (pos.z > surface_max_z(pos.z) - 0.5 and -slip or slip)
 							elseif math.abs(nz) > math.abs(nx) and math.abs(ox) < HEAD_ON_OFFSET then
 								vel.x = vel.x + (ox < 0 and -slip or slip)
 							end
@@ -999,10 +1015,10 @@ local function surface_step(session, player, pos, control, dtime)
 		end
 		end_dig(session, false)
 	end
-	if control.down and not control.up and pos.z <= SURFACE_MIN_Z + 0.05 and box_clear(pos, SLICE_Z) then
+	if control.down and not control.up and pos.z <= surface_min_z(pos.z) + 0.05 and box_clear(pos, slice_z(pos.z)) then
 		session.jump_lock = control.jump or nil
 		session.down_lock = true
-		start_shift(session, pos, SLICE_Z)
+		start_shift(session, pos, slice_z(pos.z))
 		return
 	end
 	-- Space still held from entering only thrusts once let go
@@ -1055,7 +1071,7 @@ local function surface_step(session, player, pos, control, dtime)
 		slide_trunks(pos, vel, dtime)
 	end
 	vel.x = bound(vel.x, pos.x, -WORLD_HALF_WIDTH, WORLD_HALF_WIDTH, dtime)
-	vel.z = bound(vel.z, pos.z, SURFACE_MIN_Z, SURFACE_MAX_Z, dtime)
+	vel.z = bound(vel.z, pos.z, surface_min_z(pos.z), surface_max_z(pos.z), dtime)
 	local accel_y = -session.gravity
 	local hovering = control.sneak and not empty and (jump or not on_ground)
 	local climbing = not hovering and jump
@@ -1251,8 +1267,8 @@ end
 
 local function start(player, pos)
 	-- Behind the slice is surface mode; a position saved mid-glide goes to the nearer row
-	local surface = pos.z > SLICE_Z + 0.5
-	pos = vector.new(pos.x, pos.y, surface and math.max(pos.z, SURFACE_MIN_Z) or SLICE_Z)
+	local surface = pos.z > slice_z(pos.z) + 0.5
+	pos = vector.new(pos.x, pos.y, surface and math.max(pos.z, surface_min_z(pos.z)) or slice_z(pos.z))
 	local obj = core.add_entity(pos, "str_machine:machine")
 	if not obj then
 		return
@@ -1282,7 +1298,13 @@ local DEATH_MAIL_KEY = "str_machine:death_mail_sent"
 local SAVE_INTERVAL = 1
 
 local function saved_pos(player)
-	return core.string_to_pos(player:get_meta():get_string(SAVED_POS_KEY)) or START_POS
+	local pos = core.string_to_pos(player:get_meta():get_string(SAVED_POS_KEY))
+	if pos and not slices.index(pos.z) then
+		core.log("warning", ("str_machine: saved position %s of %s is in no slice, using the start"):format(
+			core.pos_to_string(pos), player:get_player_name()))
+		return START_POS
+	end
+	return pos or START_POS
 end
 
 -- Where the machine starts when the player next boards (its last saved position)
@@ -1345,7 +1367,7 @@ local function pad_step(session, player, pos, control)
 			use_pos = vector.round(pos)
 			target = str_interact.get(use_pos)
 			if not target then
-				use_pos = vector.round(vector.new(pos.x, pos.y, SLICE_Z + 1))
+				use_pos = vector.round(vector.new(pos.x, pos.y, slice_z(pos.z) + 1))
 				target = str_interact.get(use_pos)
 			end
 		end
@@ -1411,7 +1433,7 @@ local function vehicle_step(player, dtime)
 	session.last_pos = pos
 
 	local control = player:get_player_control()
-	local surface_view = session.surface or (session.shift and session.shift.to_z > SLICE_Z + 0.5)
+	local surface_view = session.surface or (session.shift and session.shift.to_z > slice_z(session.shift.to_z) + 0.5)
 	session.cam_ratio = approach(session.cam_ratio, surface_view and SURFACE_CAM_RATIO or 0, CAM_RATIO_SPEED * dtime)
 	local distance = -session.cam_offset.z
 	if control.zoom then
@@ -1552,6 +1574,12 @@ function str_machine.set_frozen(player, frozen)
 	end
 end
 
+-- True while the machine is frozen or in a cutscene
+function str_machine.is_held(player)
+	local session = sessions[player:get_player_name()]
+	return session ~= nil and (session.frozen or session.cutscene) ~= nil
+end
+
 -- In a cutscene the player leaves the camera rig to the caller and the machine holds still and silent;
 -- ending it boards the player again. Returns false if there is no machine to hold.
 function str_machine.set_cutscene(player, on)
@@ -1606,7 +1634,7 @@ function str_machine.teleport(player, pos)
 	session.was_grounded = nil
 	session.prev_vel_y = 0
 	session.shift = nil
-	set_surface(session, pos.z > SLICE_Z + 0.5)
+	set_surface(session, pos.z > slice_z(pos.z) + 0.5)
 end
 
 -- True while the machine drives the surface behind the slice (or glides between the two), where slice tools do nothing
@@ -1649,13 +1677,16 @@ function str_machine.destroy(player)
 	stats.reset_upgrades(player)
 	hull.set(player, stats.get(player).max_hull)
 	fuel.set(player, stats.get(player).max_fuel / 2)
-	player:get_meta():set_string(SAVED_POS_KEY, core.pos_to_string(START_POS, 3))
+	-- Back at the shop of the slice the machine was in
+	local start = slices.start_pos(slices.index((session and session.last_pos or saved_pos(player)).z) or 0)
+	player:get_meta():set_string(SAVED_POS_KEY, core.pos_to_string(start, 3))
 	stop_engine_sound(player)
 	if not session then
-		spawn_at(name, START_POS)
+		spawn_at(name, start)
 		return
 	end
 	session.destroyed = true
+	session.respawn_pos = start
 	local pos = session.obj:get_pos()
 	if pos then
 		str_utils.puff(pos, EXPLOSION_PARTICLES, 1, EXHAUST_TEXTURE, true)
@@ -1679,7 +1710,7 @@ local function respawn(player)
 	local light = stats.get(player)
 	str_environment.set_player_lighting(player)
 	str_environment.update(player, START_POS.y, light.light_fade_end, light.vignette_max, light.light_min)
-	spawn_at(name, START_POS)
+	spawn_at(name, session.respawn_pos or START_POS)
 end
 
 core.register_on_player_receive_fields(function(player, formname, fields)

@@ -2,8 +2,8 @@
 -- regeneration after a world reset (regen.lua). generate() writes only inside minp..maxp.
 local world = dofile(core.get_modpath("str_nodes") .. "/data.lua")
 local constants = dofile(core.get_modpath("str_utils") .. "/constants.lua")
+local slices = dofile(core.get_modpath("str_utils") .. "/slices.lua")
 local surface_y = constants.surface_y
-local slice_z = constants.slice_z
 local half_width = constants.world_half_width
 local BACK_DEPTH = constants.back_depth
 -- param2 that picks the darker palette entry of the rock nodes
@@ -26,6 +26,8 @@ local world_seed = tonumber(core.get_mapgen_setting("seed")) or 0
 
 -- Seed offset per world reset cycle; only the underground uses it, so the surface never changes
 local CYCLE_SALT = 1000003
+-- Seed offset per slice (0 for slice 0, so it generates as before slices existed)
+local SLICE_SALT = 104729
 
 -- Hills above the surface. The height scales from HILL_SLICE_SCALE in the slice up to full a
 -- HILL_RAMP_Z behind it (sine), and rises (sine) from nothing at HILL_FLAT_R around the shop to
@@ -62,7 +64,7 @@ local function biome_at(x, shift)
 end
 
 -- Hill height (0 or more) per cell of x0..x1, z0..z1 (z >= slice_z), flat, row by z
-local function hill_map(x0, x1, z0, z1)
+local function hill_map(x0, x1, z0, z1, slice_z)
 	local w = x1 - x0 + 1
 	local noise = ValueNoiseMap(HILL_NOISE, {x = w, y = z1 - z0 + 1, z = 1}):get_2d_map_flat({x = x0, y = z0})
 	local heights = {}
@@ -143,7 +145,7 @@ local place_deposits = dofile(core.get_modpath("str_worldgen") .. "/deposits.lua
 local carve_caverns = dofile(core.get_modpath("str_worldgen") .. "/caverns.lua")(world)
 local place_hot_veins = dofile(core.get_modpath("str_worldgen") .. "/hot_veins.lua")(world, constants)
 
-local function terrain(data, param2, area, minp, maxp, salt)
+local function terrain(data, param2, area, minp, maxp, salt, slice_z)
 	local z_min = math.max(minp.z, slice_z)
 	local z_max = math.min(maxp.z, slice_z + BACK_DEPTH)
 	local y_max = math.min(maxp.y, HILL_TOP)
@@ -166,7 +168,7 @@ local function terrain(data, param2, area, minp, maxp, salt)
 	local noise = ValueNoiseMap(NOISE_PARAMS, {x = noise_w, y = size.y + 2, z = 1}):get_2d_map_flat(
 		{x = minp.x - 1, y = minp.y - 1})
 
-	local hills = hill_map(minp.x - 1, maxp.x + 1, z_min, z_max)
+	local hills = hill_map(minp.x - 1, maxp.x + 1, z_min, z_max, slice_z)
 	local edges = edge_map(minp.x - 1, maxp.x + 1, z_min, z_max)
 
 	local rows = {}
@@ -239,14 +241,14 @@ local function terrain(data, param2, area, minp, maxp, salt)
 	end
 
 	-- Caverns reach back into the backing wall; the slice itself is carved after the deposits
-	carve_caverns(data, area, x_min, x_max, minp.y, y_max, math.max(z_min, slice_z + 1), z_max, salt)
+	carve_caverns(data, area, x_min, x_max, minp.y, y_max, math.max(z_min, slice_z + 1), z_max, salt, slice_z)
 	place_hot_veins(data, area, x_min, x_max, minp.y, y_max, math.max(z_min, slice_z + 1), z_max, salt)
 
 	-- Ore, gems and liquids only in the diggable slice; the backing wall stays plain rock
 	if z_min == slice_z then
 		place_deposits(data, area, {x = px0, y = py0, z = minp.z}, {x = px1, y = py1, z = maxp.z},
 			py1, slice_z, slice_z, salt)
-		carve_caverns(data, area, px0, px1, py0, py1, slice_z, slice_z, salt)
+		carve_caverns(data, area, px0, px1, py0, py1, slice_z, slice_z, salt, slice_z)
 		place_hot_veins(data, area, x_min, x_max, minp.y, y_max, slice_z, slice_z, salt)
 
 		-- Rock picks its shape from the four neighbours in the slice
@@ -286,7 +288,7 @@ end
 local c_barrier = core.get_content_id("str_nodes:barrier")
 local barrier_top = surface_y + math.floor(constants.world_height * world.depth_scale + 0.5)
 local barrier_bottom = surface_y - math.floor(constants.world_depth * world.depth_scale + 0.5)
-local function barrier(data, area, minp, maxp)
+local function barrier(data, area, minp, maxp, slice_z)
 	if slice_z < minp.z or slice_z > maxp.z then
 		return
 	end
@@ -318,7 +320,7 @@ end
 local c_liquid_stop = core.get_content_id("str_nodes:liquid_stop")
 local c_liquid_stop_hot = core.get_content_id("str_nodes:liquid_stop_hot")
 local BLOCK = 16
-local function liquid_stop(data, param2, area, minp, maxp, mark)
+local function liquid_stop(data, param2, area, minp, maxp, mark, slice_z)
 	local z = slice_z - 1
 	if z < minp.z or z > maxp.z then
 		return
@@ -339,10 +341,13 @@ local function liquid_stop(data, param2, area, minp, maxp, mark)
 	end
 end
 
-local function generate(data, param2, area, minp, maxp, cycle)
-	terrain(data, param2, area, minp, maxp, cycle * CYCLE_SALT % 2147483647)
-	barrier(data, area, minp, maxp)
-	liquid_stop(data, param2, area, minp, maxp, cycle % 256)
+-- Generates slice i (default 0) inside minp..maxp with its reset cycle
+local function generate(data, param2, area, minp, maxp, cycle, i)
+	i = i or 0
+	local slice_z = slices.z(i)
+	terrain(data, param2, area, minp, maxp, (cycle * CYCLE_SALT + i * SLICE_SALT) % 2147483647, slice_z)
+	barrier(data, area, minp, maxp, slice_z)
+	liquid_stop(data, param2, area, minp, maxp, cycle % 256, slice_z)
 end
 
 return {

@@ -4,7 +4,7 @@ local cities = {}
 transmissions.cities = cities
 
 local CITIES = transmissions.story.cities
-local SLICE_Z = str_utils.constants.slice_z
+local slice_z = str_utils.slices.base_z
 local SURFACE_Y = str_utils.constants.surface_y
 -- The backing wall's param2: the darker palette entry (str_worldgen terrain.lua BACK_PARAM2)
 local BACK_PARAM2 = 255
@@ -143,7 +143,7 @@ local function target(player)
 	if not pos then
 		return nil, "Get in the digger first."
 	end
-	pos = vector.round(vector.new(pos.x, pos.y, SLICE_Z + 1))
+	pos = vector.round(vector.new(pos.x, pos.y, slice_z(pos.z) + 1))
 	if SURFACE_Y - pos.y < MIN_DEPTH then
 		return nil, ("Cities can only go below %d m: dig deeper first."):format(MIN_DEPTH)
 	end

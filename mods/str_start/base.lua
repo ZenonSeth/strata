@@ -462,10 +462,15 @@ function str_start.show_workshop_menu(player)
 	local label = cost > 0 and ("Full Refuel (%s credits)"):format(str_player_resources.format_credits(cost))
 		or "Full Refuel (tank full)"
 	local y = str_gui.CONTENT_Y
-	local fs = str_gui.header(8, y + 3.5, "Mechanic shop")
-		.. ("button_exit[1,%g;6,0.9;enter;Enter Workshop]"):format(y)
-		.. ("button[1,%g;6,0.9;refuel;%s]"):format(y + 1.1, core.formspec_escape(label))
-		.. ("button[1,%g;6,0.9;deposit;Deposit All]"):format(y + 2.2)
+	local buttons = {("button_exit[1,%g;6,0.9;enter;Enter Workshop]"):format(y)}
+	-- A single slice needs no picker
+	if str_slices.count() > 1 then
+		buttons[#buttons + 1] = ("button[1,%g;6,0.9;slice;Change Slice (now %s)]"):format(y + 1.1,
+			str_slices.label(str_slices.get(player)))
+	end
+	buttons[#buttons + 1] = ("button[1,%g;6,0.9;refuel;%s]"):format(y + #buttons * 1.1, core.formspec_escape(label))
+	buttons[#buttons + 1] = ("button[1,%g;6,0.9;deposit;Deposit All]"):format(y + #buttons * 1.1)
+	local fs = str_gui.header(8, y + #buttons * 1.1 + 0.2, "Mechanic shop") .. table.concat(buttons)
 	core.show_formspec(player:get_player_name(), MENU_FORM, fs)
 end
 
@@ -477,6 +482,8 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	end
 	if fields.enter then
 		str_start.enter_workshop(player)
+	elseif fields.slice then
+		str_slices.show_picker(player, str_start.show_workshop_menu)
 	elseif fields.refuel then
 		str_refuel.fill_full(player)
 		str_start.show_workshop_menu(player)

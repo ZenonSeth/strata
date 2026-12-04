@@ -1,2 +1,6 @@
 #    Show play times and leaderboards. Times are recorded either way.
 str_competitive (Competitive mode) bool false
+
+#    How many slices (separate dig worlds side by side) the mechanic shop pad offers, 1 to 100.
+#    With 1 the Change Slice button is hidden. Lowering it never moves players already in a higher slice.
+str_slices_count (Slices offered) int 20 1 100
