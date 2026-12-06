@@ -349,6 +349,10 @@ local entering = {}
 local FADE = 0.6
 -- player name -> {t, alpha, switched, hud} while boarding the machine behind a black screen
 local boarding = {}
+
+function str_start.is_boarding(name)
+	return boarding[name] ~= nil
+end
 local BOARD_TIMEOUT = 15
 
 local function new_fade_hud(player)

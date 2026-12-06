@@ -117,7 +117,11 @@ core.register_globalstep(function(dtime)
 			trip.t = trip.t + dtime
 			if trip.phase == "out" then
 				set_fade(player, trip, trip.t / FADE)
-				if trip.t >= FADE then
+				if trip.t >= FADE and (str_mode.get(player) ~= "foot" or str_start.is_boarding(name)) then
+					-- Boarding the machine during the fade
+					player:hud_remove(trip.hud)
+					sleepers[name] = nil
+				elseif trip.t >= FADE then
 					trip.phase, trip.t = "night", 0
 					if trip.on_dark then
 						trip.on_dark(player)

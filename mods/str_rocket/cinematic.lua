@@ -753,13 +753,11 @@ function str_rocket.play_launch(player, base, opts)
 	if not str_machine.set_cutscene(player, true) then
 		return false, "No machine to leave."
 	end
-	str_playtime.record_ending(name, "rocket")
 	local from = math.max(0, math.min(opts.from or 0, T_BLACK))
 	local scene = {
 		path = make_path(base), from = from, elapsed = 0, on_end = opts.on_end, sent = {}, event = 1, next_plume = 0,
 		eye_height = player:get_properties().eye_height or 1.625, flags = player:hud_get_flags(),
 	}
-	clear_column(base)
 	emerge_flight(base)
 	scene.rocket = str_rocket.spawn_rocket(vector.offset(base, 0, (flight(from)), 0),
 		from >= T_SEPARATION and "upper" or nil)
@@ -770,6 +768,8 @@ function str_rocket.play_launch(player, base, opts)
 		str_machine.set_cutscene(player, false)
 		return false, "Could not place the rocket or the camera."
 	end
+	str_playtime.record_ending(name, "rocket")
+	clear_column(base)
 	sync_flight(scene, from)
 	player:set_attach(scene.cam)
 	str_hotbar.set_hidden(player, true)

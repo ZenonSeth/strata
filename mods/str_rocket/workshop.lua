@@ -37,6 +37,8 @@ for _, group in ipairs(GROUPS) do
 end
 
 local selected_craft, craft_messages, craft_scroll = {}, {}, {}
+-- Players the server opened the crafting window for at their own built workshop; fields from anyone else are ignored
+local open_for = {}
 
 -- Taken from shop storage, then the cargo hold
 local BUILD_FROM = {
@@ -175,12 +177,14 @@ local function can_make_count(mat, hold, store)
 	return count == math.huge and 0 or count
 end
 
--- Hold first, then storage
+-- Hold first, then storage; returns how many came from each
 local function take_craft_input(player, material, count)
-	local removed = str_machine.cargo.remove(player, material, count)
-	if removed < count then
-		str_storage.remove(player, material, count - removed)
+	local from_hold = str_machine.cargo.remove(player, material, count)
+	local from_storage = 0
+	if from_hold < count then
+		from_storage = str_storage.remove(player, material, count - from_hold)
 	end
+	return from_hold, from_storage
 end
 
 -- Makes one unit; returns true, or false and the reason. Nothing is used up unless it succeeds.
@@ -191,11 +195,18 @@ local function craft_once(player, mat)
 			return false, "Not enough " .. desc(input) .. "."
 		end
 	end
-	if str_storage.add(player, mat.name, 1) < 1 then
-		return false, "No room in storage for the result."
-	end
+	-- Inputs first, so storage they leave makes room for the result
+	local taken = {}
 	for input, amount in pairs(mat.from) do
-		take_craft_input(player, input, amount)
+		local from_hold, from_storage = take_craft_input(player, input, amount)
+		taken[input] = {from_hold, from_storage}
+	end
+	if str_storage.add(player, mat.name, 1) < 1 then
+		for input, counts in pairs(taken) do
+			str_machine.cargo.add(player, input, counts[1])
+			str_storage.add(player, input, counts[2])
+		end
+		return false, "No room in storage for the result."
 	end
 	return true
 end
@@ -388,6 +399,7 @@ local function open(formname, form)
 			str_utils.show_popup(name, "This launch workshop belongs to someone else", 2, true)
 			return
 		end
+		open_for[name] = formname
 		core.show_formspec(name, formname, form(player))
 	end
 end
@@ -396,8 +408,16 @@ str_interact.register(SITE_INTERACT, {label = "Launch workshop site", on_use = o
 str_interact.register(BUILT_INTERACT, {label = "Launch workshop", on_use = open(BUILT_FORM, built_form)})
 
 core.register_on_player_receive_fields(function(player, formname, fields)
+	local name = player:get_player_name()
 	if formname == FORM then
+		if open_for[name] ~= FORM then
+			return true
+		end
+		if fields.quit then
+			open_for[name] = nil
+		end
 		if fields.build then
+			open_for[name] = nil
 			core.close_formspec(player:get_player_name(), FORM)
 			build(player)
 		end
@@ -406,12 +426,15 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	if formname ~= BUILT_FORM then
 		return
 	end
-	local name = player:get_player_name()
+	if open_for[name] ~= BUILT_FORM or not str_rocket.data(name).support_built then
+		return true
+	end
 	local scroll = str_gui.tile_scroll(fields, GRID_NAME)
 	if scroll then
 		craft_scroll[name] = scroll
 	end
 	if fields.quit then
+		open_for[name] = nil
 		return true
 	end
 	local mat = current_craft(player)
@@ -428,5 +451,5 @@ end)
 
 core.register_on_leaveplayer(function(player)
 	local name = player:get_player_name()
-	selected_craft[name], craft_messages[name], craft_scroll[name] = nil, nil, nil
+	selected_craft[name], craft_messages[name], craft_scroll[name], open_for[name] = nil, nil, nil, nil
 end)

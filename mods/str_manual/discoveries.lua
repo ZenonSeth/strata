@@ -76,6 +76,9 @@ local function note(def)
 	if use.saw then
 		parts[#parts + 1] = "Used at the table saw."
 	end
+	if use.rocket and #parts == 0 then
+		parts[1] = "May have some use."
+	end
 	if def.kind == "relic" then
 		parts[#parts + 1] = "Unknown use?"
 	elseif #parts == 0 then

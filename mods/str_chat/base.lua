@@ -21,6 +21,23 @@ local DEFAULT_SETTINGS = {
 	font_scale = 1.0,
 }
 
+-- Number settings: {min, max, whole}; a fractional or tiny wrap width would make wrapping loop for ages
+local LIMITS = {
+	max_messages = {1, 50, true},
+	wrap_width = {25, 200, true},
+	font_scale = {0.5, 3, false},
+}
+
+-- The value if it is a valid number for key, else nil and the reason
+local function check_number(key, label, n)
+	local limit = LIMITS[key]
+	if type(n) ~= "number" or n ~= n or n < limit[1] or n > limit[2] or (limit[3] and n % 1 ~= 0) then
+		return nil, ("%s must be a %s from %s to %s."):format(label, limit[3] and "whole number" or "number",
+			limit[1], limit[2])
+	end
+	return n
+end
+
 local cache = {} -- player_name -> settings table
 local messages = {} -- global history, newest last; entries with `to` are private to that player
 local text_huds = {} -- player_name -> hud id
@@ -37,8 +54,12 @@ local function load_settings(player_name)
 		local raw = storage:get_string(CHAT_PREFIX .. player_name)
 		local s = raw ~= "" and core.parse_json(raw) or {}
 		for k, v in pairs(DEFAULT_SETTINGS) do
-			if s[k] == nil then
+			if s[k] == nil or type(s[k]) ~= type(v) then
 				s[k] = v
+			elseif LIMITS[k] then
+				local limit = LIMITS[k]
+				local n = math.max(limit[1], math.min(limit[2], s[k]))
+				s[k] = (n ~= n or limit[3] and n % 1 ~= 0) and v or n
 			end
 		end
 		cache[player_name] = s
@@ -98,13 +119,18 @@ local function wrap_text(text, width)
 	return lines
 end
 
+-- Wrapped lines of one message; colors go in after wrapping so their escape bytes do not count as width
 local function format_message(entry, settings)
 	local text = entry.text or ""
-	if entry.name and entry.name ~= "" then
-		return core.get_color_escape_sequence(settings.user_color) .. entry.name
-			.. core.get_color_escape_sequence(settings.text_color) .. ": " .. text
+	if not entry.name or entry.name == "" then
+		return wrap_text(text, settings.wrap_width)
 	end
-	return text
+	local lines = wrap_text(entry.name .. ": " .. text, settings.wrap_width)
+	if lines[1]:sub(1, #entry.name) == entry.name then
+		lines[1] = core.get_color_escape_sequence(settings.user_color) .. entry.name
+			.. core.get_color_escape_sequence(settings.text_color) .. lines[1]:sub(#entry.name + 1)
+	end
+	return lines
 end
 
 -- Build the wrapped, colorized label for one player using their own settings
@@ -123,7 +149,7 @@ local function build_label(player)
 	end
 	local parts = {}
 	for _, entry in ipairs(shown) do
-		for _, line in ipairs(wrap_text(format_message(entry, settings), settings.wrap_width)) do
+		for _, line in ipairs(format_message(entry, settings)) do
 			parts[#parts + 1] = line
 		end
 	end
@@ -342,9 +368,9 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		for _, spec in ipairs(CONFIG_FIELDS) do
 			local raw = (fields[spec.key] or ""):trim()
 			if type(DEFAULT_SETTINGS[spec.key]) == "number" then
-				local n = tonumber(raw)
-				if not n or n <= 0 then
-					show_config_gui(name, spec.label .. " must be a positive number.", str_gui.theme.danger)
+				local n, problem = check_number(spec.key, spec.label, tonumber(raw))
+				if not n then
+					show_config_gui(name, problem, str_gui.theme.danger)
 					return true
 				end
 				updated[spec.key] = n
@@ -393,9 +419,9 @@ core.register_chatcommand("config", {
 		end
 		local default = DEFAULT_SETTINGS[key]
 		if type(default) == "number" then
-			local n = tonumber(value)
-			if not n or n <= 0 then
-				return false, key .. " must be a positive number"
+			local n, problem = check_number(key, key, tonumber(value))
+			if not n then
+				return false, problem
 			end
 			settings[key] = n
 		else

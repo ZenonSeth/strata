@@ -31,7 +31,8 @@ function str_elevators.travel(player, x, from_y, to_y, slice)
 end
 
 -- Same ride to any dest cell; distance is the length of the ride in nodes. opts (optional):
--- on_arrive = fn(player) right after the machine is moved, silent = true for no ride sounds.
+-- on_arrive = fn(player) right after the machine is moved, on_fail = fn(player) if the area never loaded and the
+-- machine was not moved, silent = true for no ride sounds.
 -- Returns false if a trip is already under way.
 function str_elevators.travel_to(player, dest, distance, opts)
 	local name = player:get_player_name()
@@ -40,7 +41,8 @@ function str_elevators.travel_to(player, dest, distance, opts)
 	end
 	opts = opts or {}
 	local trip = {
-		phase = "in", t = 0, dest = dest, ready = false, on_arrive = opts.on_arrive, silent = opts.silent,
+		phase = "in", t = 0, dest = dest, ready = false, on_arrive = opts.on_arrive, on_fail = opts.on_fail,
+		silent = opts.silent,
 		duration = math.max(MIN_TIME, distance / SPEED),
 		hud = player:hud_add({
 			type = "image", position = {x = 0.5, y = 0.5}, alignment = {x = 0, y = 0},
@@ -109,6 +111,9 @@ core.register_globalstep(function(dtime)
 					finish(player, name, trip)
 				elseif timed_out then
 					finish(player, name, trip)
+					if trip.on_fail then
+						trip.on_fail(player)
+					end
 				end
 			end
 		end

@@ -246,6 +246,9 @@ local function move(player, target)
 		str_slices.mark_used(from)
 		local started = str_elevators.travel_to(p, dest, 0, {silent = true, on_arrive = function(arrived)
 			finish_move(arrived, target)
+		end, on_fail = function()
+			moving[name] = nil
+			str_utils.show_popup(name, "The trip failed: the area did not load in time.", 3, true)
 		end})
 		if started then
 			last_move[name] = os.time()
