@@ -34,7 +34,7 @@ return {
 	{
 		name = "crew_capsule",
 		description = "Crew capsule",
-		from = {hardened_steel = 12, lead_plate = 6, lens_glass = 4, ceramic_tile = 6},
+		from = {core_alloy = 10, lead_plate = 6, lens_glass = 4, ceramic_tile = 6},
 	},
 	{
 		name = "life_support",
