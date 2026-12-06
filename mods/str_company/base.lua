@@ -13,6 +13,28 @@ local TABS = {
 }
 local DEFAULT_TAB = "sell"
 
+str_company.WIDTH, str_company.HEIGHT = WIDTH, HEIGHT
+
+-- def: id, title, after (tab id to follow), build(player, name) -> formspec,
+-- on_fields(player, fields) -> true when handled (the window is redrawn), on_leave(name)
+function str_company.register_tab(def)
+	local at = #TABS + 1
+	for i, tab in ipairs(TABS) do
+		if tab.id == def.after then
+			at = i + 1
+		end
+	end
+	table.insert(TABS, at, def)
+end
+
+local function tab_def(id)
+	for _, def in ipairs(TABS) do
+		if def.id == id then
+			return def
+		end
+	end
+end
+
 local TABLE_X, TABLE_W = 0.4, WIDTH - 0.8
 local TABLE_Y = str_gui.CONTENT_Y
 local TABLE_H = HEIGHT - TABLE_Y - 2.8
@@ -752,6 +774,8 @@ local function build(player)
 		fs[#fs + 1] = consumables_tab(player, name)
 	elseif tab == "debt" then
 		fs[#fs + 1] = debt_tab(player, name)
+	elseif tab_def(tab) and tab_def(tab).build then
+		fs[#fs + 1] = tab_def(tab).build(player, name)
 	else
 		fs[#fs + 1] = recipes_tab(player, name)
 	end
@@ -828,6 +852,8 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		selected_tab[name], selected_item[name], debt_message[name], buyback_message[name] = tab, nil, nil, nil
 	elseif clicked then
 		selected_item[name] = clicked
+	elseif tab_def(current) and tab_def(current).on_fields and tab_def(current).on_fields(player, fields) then
+		-- Handled by the registered tab; redrawn below
 	elseif current == "recipes" and str_gui.tab_clicked(fields, "rf_") then
 		local filter = str_gui.tab_clicked(fields, "rf_")
 		recipe_filter[name] = tonumber(filter)
@@ -947,6 +973,11 @@ core.register_on_leaveplayer(function(player)
 	selected_tab[name], selected_item[name], debt_message[name], cons_message[name] = nil, nil, nil, nil
 	sell_source[name], buyback_cache[name], buyback_message[name], visit_start[name] = nil, nil, nil, nil
 	grid_scroll[name], recipe_filter[name], ending_open[name] = nil, nil, nil
+	for _, def in ipairs(TABS) do
+		if def.on_leave then
+			def.on_leave(name)
+		end
+	end
 end)
 
 str_consumables.register_on_sell_change(function(player)

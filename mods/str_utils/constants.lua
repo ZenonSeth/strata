@@ -77,6 +77,11 @@ return {
 	recharge_price_per_mj = 5,
 	-- Story: what the player owes the company at the start, in credits
 	story = {starting_debt = 10000000},
+	-- Tasks (str_tasks), times in seconds of play: a new delivery order every order_interval while under
+	-- max_active, sooner (a random time in after_delivery) once one is delivered; an order pays
+	-- order_reward_mult times the market value of its goods; the first comes first_order_delay after first boarding
+	tasks = {order_interval = 2400, after_delivery = {120, 300}, max_active = 3, order_reward_mult = 2,
+		first_order_delay = 300},
 	-- Player mail: max subject and body length (bytes), seconds between sends, sent copies kept
 	mail = {subject_max = 60, text_max = 2000, cooldown = 10, sent_max = 100},
 	-- Gauge bar colors, shared by the HUD and the station windows

@@ -11,7 +11,7 @@ local TEXT = table.concat({
 	"Start a new run from scratch?",
 	"",
 	"Everything is reset: your machine goes back to stock, your workshop to how you found it, and your hotbars, "
-		.. "shop storage, credits, blueprints, discoveries, transmissions and story mail are cleared. "
+		.. "shop storage, credits, blueprints, discoveries, tasks, transmissions and story mail are cleared. "
 		.. "Your debt is restored.",
 	"",
 	"Your elevators, waypoints, cargo crates and rocket sites are removed from the map, with everything in them.",
@@ -60,6 +60,7 @@ function str_reset.run(player)
 	str_transmissions.reset_run(player)
 	str_refinery.reset(player)
 	str_company.reset_buyback(player)
+	str_tasks.reset(player)
 	str_mail.clear_story(name)
 	str_start.send_starting_mail(name)
 	str_start.reset_letter(player)
