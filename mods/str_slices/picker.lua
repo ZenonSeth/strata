@@ -202,8 +202,8 @@ local function build_confirm(player, target)
 		str_gui.header(CONFIRM_W, height, "Change Slice"),
 		("textarea[%g,%g;%g,%g;;;%s]"):format(PAD, str_gui.CONTENT_Y, CONFIRM_W - 2 * PAD, CONFIRM_TEXT_H, esc(text)),
 		("textarea[%g,%g;%g,%g;;;%s]"):format(PAD, info_y, CONFIRM_W - 2 * PAD, CONFIRM_INFO_H, esc(info)),
-		("button[%g,%g;%g,%g;move;%s]"):format(PAD, buttons_y, half, BUTTON_H, esc("Move to " .. to)),
-		("button[%g,%g;%g,%g;back;Back]"):format(PAD + half + GAP, buttons_y, half, BUTTON_H),
+		("button[%g,%g;%g,%g;move;%s]"):format(PAD + half + GAP, buttons_y, half, BUTTON_H, esc("Move to " .. to)),
+		("button[%g,%g;%g,%g;back;Back]"):format(PAD, buttons_y, half, BUTTON_H),
 	})
 end
 
