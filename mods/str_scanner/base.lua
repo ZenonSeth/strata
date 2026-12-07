@@ -5,7 +5,7 @@ local INTERVAL = 0.1
 local HUD = "str_scanner:readout"
 local LIQUID_COLLECTION = "str_machine:hull_liquid_collection"
 local LAVA_PROTECTION = "str_machine:hull_lava_protection"
-local CROSSHAIR = "str_lasers_crosshair.png^[multiply:#a8ecff"
+local CROSSHAIR = "str_scanner_crosshair.png^[multiply:#a8ecff"
 local MINERAL, MUTED, GOOD, BAD = "#e8c46a", "#a0a0a0", "#55dd55", "#ff4500"
 
 str_scanner.ITEM = ITEM
