@@ -11,12 +11,19 @@ local MINERAL, MUTED, GOOD, BAD = "#e8c46a", "#a0a0a0", "#55dd55", "#ff4500"
 str_scanner.ITEM = ITEM
 
 core.register_craftitem(ITEM, {
-	description = "Scanner\nPoint at a node in your slice to see its rock, mineral and tier",
+	description = "Scanner\nPoint at a node in your slice to see its rock, mineral and tier\n"
+		.. "Right-click to pick an ore or gem to detect nearby",
 	short_description = "Scanner",
 	inventory_image = "str_scanner_scanner.png",
 	stack_max = 1,
 	range = POINT_RANGE,
 	on_drop = function(itemstack) return itemstack end,
+	on_place = function(itemstack, user)
+		str_scanner.show_detect(user)
+	end,
+	on_secondary_use = function(itemstack, user)
+		str_scanner.show_detect(user)
+	end,
 })
 
 str_hud.register_text(HUD, {
@@ -103,18 +110,25 @@ end
 -- player name -> label shown, crosshair hud id
 local labels, crosshairs = {}, {}
 
+-- Held in the machine in the slice
+function str_scanner.is_active(player)
+	return str_mode.get(player) == "vehicle" and not str_machine.is_dead(player) and not str_machine.is_surface(player)
+		and player:get_wielded_item():get_name() == ITEM
+end
+
 local function update(player)
 	local name = player:get_player_name()
-	local pos = str_mode.get(player) == "vehicle" and not str_machine.is_dead(player) and not str_machine.is_surface(player)
-		and player:get_wielded_item():get_name() == ITEM and str_machine.get_pos(player)
+	local pos = str_scanner.is_active(player) and str_machine.get_pos(player)
 	if pos and not crosshairs[name] then
 		crosshairs[name] = player:hud_add({
 			type = "image", position = {x = 0.5, y = 0.5}, alignment = {x = 0, y = 0},
 			scale = {x = 1, y = 1}, z_index = 10, text = CROSSHAIR,
 		})
+		str_scanner.detect_scan(player)
 	elseif not pos and crosshairs[name] then
 		player:hud_remove(crosshairs[name])
 		crosshairs[name] = nil
+		str_scanner.detect_stop(player)
 	end
 	local label = pos and readout(player, pos) or ""
 	if label ~= labels[name] then
