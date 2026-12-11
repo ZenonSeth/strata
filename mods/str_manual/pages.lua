@@ -90,7 +90,10 @@ str_manual.register_page("drill", "Drill", lines(
 	"A better bit also digs faster. How long a node takes depends on how hard it is and how fast your drill is, so tough rock takes longer than soft rock.",
 	"",
 	"<b>Scanner</b>",
-	"Make a scanner in the Create Items tab of the upgrade station and move it to your hotbar. Select it while in the machine and point at a node in your slice. The panel at the top of the screen shows the rock, the mineral in it, its tier and whether your drill can dig it. Minerals you have never had in your cargo hold show as ???."
+	"Make a scanner in the Create Items tab of the upgrade station and move it to your hotbar. Select it while in the machine and point at a node in your slice. The panel at the top of the screen shows the rock, the mineral in it, its tier and whether your drill can dig it. Minerals you have never had in your cargo hold show as ???.",
+	"",
+	"<b>Detecting ore</b>",
+	"Right-click with the scanner to pick an ore or gem you have already collected, then turn Detect on. While the scanner is selected in the machine, nodes of that mineral within 30 nodes in your slice pulse with a blue glow. Detect needs fuel in the tank."
 ))
 
 str_manual.register_page("demolition", "Demolition", lines(
