@@ -105,7 +105,7 @@ local function collected(name)
 	end)
 	local rows = {}
 	for i, item in ipairs(items) do
-		rows[i] = {colors.text, esc(item.name), thousands(item.run), thousands(item.total)}
+		rows[i] = {colors.text, item.name, thousands(item.run), thousands(item.total)}
 	end
 	local specs = "text,width=24;text,align=right,width=10;text,align=right,width=10"
 	return computer.table(MARGIN, TOP_Y - 0.2, WIDTH - 2 * MARGIN, BUTTON_Y - 0.3 - (TOP_Y - 0.2), "collected", specs,

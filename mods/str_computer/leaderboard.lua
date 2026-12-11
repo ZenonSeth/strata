@@ -26,7 +26,7 @@ local function board(name, ending)
 			own_rank = i
 		end
 		if i <= TOP_COUNT then
-			rows[#rows + 1] = {own and OWN_TEXT or OTHER_TEXT, (own and "> " or "") .. i, esc(entry.name),
+			rows[#rows + 1] = {own and OWN_TEXT or OTHER_TEXT, (own and "> " or "") .. i, entry.name,
 				str_playtime.format(entry.seconds), date(entry.at)}
 		end
 	end

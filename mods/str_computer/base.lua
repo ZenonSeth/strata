@@ -58,7 +58,7 @@ function computer.table(x, y, w, h, name, specs, header, rows)
 	local cells = {}
 	for _, row in ipairs(rows) do
 		for _, cell in ipairs(row) do
-			cells[#cells + 1] = cell
+			cells[#cells + 1] = esc(cell)
 		end
 	end
 	local head = {}
