@@ -4,10 +4,13 @@ local META_TARGET, META_ON = "str_scanner:target", "str_scanner:detect"
 local RADIUS = 30
 local MAX_SHOWN = 40
 local SCAN_INTERVAL = 1.5
-local PULSES = 2
+-- Each pulse starts up to this late, well inside one scan
+local JITTER = 0.4
 local TEXTURE = "str_scanner_highlight.png^[multiply:#a8ecff"
 -- The slice camera looks along +z, so particles leave the front face towards -z
 local TOWARD_CAMERA = vector.new(0, 0, -1.6)
+-- Far enough in front that the ore overlay cannot draw over the particle
+local FACE_OFFSET = -0.8
 
 local WIDTH, HEIGHT = 9, 8
 local MARGIN = 0.4
@@ -30,8 +33,8 @@ core.register_on_mods_loaded(function()
 	end
 end)
 
--- player name -> grid scroll, spawner ids
-local scrolls, spawners = {}, {}
+-- player name -> grid scroll
+local scrolls = {}
 
 local function target(player)
 	local meta = player:get_meta()
@@ -105,14 +108,6 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	str_scanner.show_detect(player)
 end)
 
-function str_scanner.detect_stop(player)
-	local name = player:get_player_name()
-	for _, id in ipairs(spawners[name] or {}) do
-		core.delete_particlespawner(id, name)
-	end
-	spawners[name] = nil
-end
-
 -- Matching nodes in the machine's slice within RADIUS, nearest first
 local function find(machine_pos, nodes)
 	local c = vector.round(machine_pos)
@@ -129,26 +124,30 @@ local function find(machine_pos, nodes)
 	return list
 end
 
+-- One pulse per node; single particles, since a spawner deleted at the next scan can drop unspawned ones
 function str_scanner.detect_scan(player)
-	str_scanner.detect_stop(player)
 	local material = is_on(player) and target(player)
 	if not material or str_machine.fuel.is_empty(player) or not str_scanner.is_active(player) then
 		return
 	end
-	local name, ids = player:get_player_name(), {}
+	local name = player:get_player_name()
 	for i, hit in ipairs(find(str_machine.get_pos(player), nodes_of[material])) do
 		if i > MAX_SHOWN then
 			break
 		end
-		local face = vector.offset(hit.pos, 0, 0, -0.55)
-		ids[#ids + 1] = core.add_particlespawner({
-			amount = PULSES, time = SCAN_INTERVAL, playername = name,
-			pos = face, vel = TOWARD_CAMERA,
-			exptime = 1, size = 1.1, glow = 14,
+		local def = {
+			playername = name,
+			pos = vector.offset(hit.pos, 0, 0, FACE_OFFSET), velocity = TOWARD_CAMERA,
+			expirationtime = 1, size = 1.1, glow = 14,
 			texture = {name = TEXTURE, alpha_tween = {0.9, 0}, scale_tween = {1, 1.6}},
-		})
+		}
+		core.after(math.random() * JITTER, function()
+			local p = core.get_player_by_name(name)
+			if p and is_on(p) and str_scanner.is_active(p) then
+				core.add_particle(def)
+			end
+		end)
 	end
-	spawners[name] = ids
 end
 
 local elapsed = 0
@@ -165,5 +164,5 @@ end)
 
 core.register_on_leaveplayer(function(player)
 	local name = player:get_player_name()
-	scrolls[name], spawners[name] = nil, nil
+	scrolls[name] = nil
 end)

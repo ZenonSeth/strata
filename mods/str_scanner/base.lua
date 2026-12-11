@@ -128,7 +128,6 @@ local function update(player)
 	elseif not pos and crosshairs[name] then
 		player:hud_remove(crosshairs[name])
 		crosshairs[name] = nil
-		str_scanner.detect_stop(player)
 	end
 	local label = pos and readout(player, pos) or ""
 	if label ~= labels[name] then
