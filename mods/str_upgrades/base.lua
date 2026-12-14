@@ -315,7 +315,7 @@ end
 for _, def in ipairs(str_rocket.blueprints) do
 	CRAFTABLES[#CRAFTABLES + 1] = {name = "rocket_" .. def.kind, category = "blueprint", item = def.item,
 		description = def.description, count = 1, from = str_recipes.get(def.recipe).from, recipes = {def.recipe},
-		rocket_kind = def.kind, info = def.info .. "\nOnly one can exist; placement is permanent"}
+		rocket_kind = def.kind, open = true, info = def.info .. "\nOnly one can exist; placement is permanent"}
 end
 str_upgrades.craftables = CRAFTABLES
 -- Hull upgrades cannot be destroyed yet, so only one of each may exist; one rocket blueprint per site
@@ -394,13 +394,17 @@ local selected_item = {}
 -- player name -> tab id -> scroll value of its grid
 local grid_scroll = {}
 
+local function item_inputs_state(player, def)
+	return def.open and "all" or str_recipes.inputs_state(player, def.from)
+end
+
 -- In CATEGORIES order
 local function listed_craftables(player)
 	local list = {}
 	for _, cat in ipairs(CATEGORIES) do
 		for _, def in ipairs(CRAFTABLES) do
 			if def.category == cat.id and (not def.recipes or str_recipes.has_any(player, def.recipes))
-					and str_recipes.inputs_state(player, def.from) then
+					and item_inputs_state(player, def) then
 				list[#list + 1] = def
 			end
 		end
@@ -450,7 +454,7 @@ local function item_entries(player)
 			end
 		end
 		local owned = already_owned(player, def)
-		local locked = str_recipes.inputs_state(player, def.from) ~= "all"
+		local locked = item_inputs_state(player, def) ~= "all"
 		local count = locked and 0 or def.refill and refill_count(player, def, held) or craft_count(def, held, owned)
 		entries[#entries + 1] = {
 			id = def.name, item = def.item, label = item_label(def), tooltip = item_label(def), dim = count == 0,
@@ -500,13 +504,13 @@ local function item_info(player, def)
 		info_title(x, y, w, def, ("<b><style size=18>%s</style></b>%s"):format(esc(def.description), makes)),
 		("hypertext[%g,%g;%g,%g;;<global margin=0 color=%s size=%d>%s]"):format(x, y + BIG_IMAGE + 0.15, w,
 			head_y - y - BIG_IMAGE - 0.25, theme.text, INFO_SIZE, esc(def.info)),
-		need_rows(x, head_y, w, from, held, player),
+		need_rows(x, head_y, w, from, held, not def.open and player or nil),
 	}
 	local status, color, button = ("Can make: %d"):format(count), count > 0 and theme.text or theme.muted, nil
 	local stack = ItemStack(def.item .. " " .. def.count)
 	if owned then
 		status, color = "Already owned", theme.danger
-	elseif str_recipes.inputs_state(player, def.from) ~= "all" then
+	elseif item_inputs_state(player, def) ~= "all" then
 		status, color = "Locked - find every material first", theme.muted
 	elseif def.refill then
 		status = ("Can refill: %d"):format(count)
@@ -799,7 +803,7 @@ local function handle_item_fields(player, fields)
 	elseif fields.create_item and def and def.refill then
 		local target = refill_targets(player, def)[1]
 		local from = target and {uranium = target.cost}
-		if not target or str_recipes.inputs_state(player, def.from) ~= "all" or not has_materials(player, from) then
+		if not target or item_inputs_state(player, def) ~= "all" or not has_materials(player, from) then
 			return
 		end
 		take_materials(player, from)
@@ -808,7 +812,7 @@ local function handle_item_fields(player, fields)
 		play_build_strikes(player)
 	elseif fields.create_item and def then
 		local stack = ItemStack(def.item .. " " .. def.count)
-		if str_recipes.inputs_state(player, def.from) ~= "all" or not has_materials(player, def.from)
+		if item_inputs_state(player, def) ~= "all" or not has_materials(player, def.from)
 				or already_owned(player, def) or not player:get_inventory():room_for_item(BENCH_LIST, stack) then
 			return
 		end

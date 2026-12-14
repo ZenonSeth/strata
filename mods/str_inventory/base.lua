@@ -283,6 +283,10 @@ local REPLY_LOCKED = {
 	hold = "Nothing keeps you on Strata but the debt",
 	gone = "You still hold enough of their cities to place back",
 }
+-- Shown under a signal's decoded text once decoded
+local SIGNAL_HINTS = {
+	sig_16 = "Check your workshop upgrade station",
+}
 
 local function decoded_line(revealed)
 	local words = {}
@@ -363,6 +367,10 @@ local function transmissions_tab(player, name)
 			local revealed = str_transmissions.revealed(name, i)
 			if revealed and table.concat(revealed) ~= "" then
 				lines[#lines + 1] = decoded_line(revealed)
+			end
+			local hint = item.id and SIGNAL_HINTS[item.id]
+			if hint and str_transmissions.is_decoded(name, i) then
+				lines[#lines + 1] = ("<style color=%s>Hint: %s</style>"):format(LOG_STAMP, hypertext_escape(hint))
 			end
 			local links = {("<action name=analysis_%d>[%s] Signal analysis</action>"):format(i, open[i] and "-" or "+")}
 			if not str_transmissions.is_decoded(name, i) then
