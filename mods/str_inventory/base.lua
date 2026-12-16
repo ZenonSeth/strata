@@ -263,13 +263,33 @@ end
 
 -- Entries whose signal analysis is open: expanded_analysis[name][index]
 local expanded_analysis = {}
-local GLYPH_SIZE = 24
+local transmission_scroll = {}
+local LOG_SCROLL_W, LOG_PAD = 0.4, 0.2
+local GLYPH_U, LOG_LINE_H, LOG_CHARS_PER_LINE = 0.44, 0.44, 52
 local LOG_LINK, LOG_LINK_HOVER, LOG_STAMP = "#e8b040", "#ffd878", "#a9abb0"
 -- Room under the log for buttons
 local LOG_H = HEIGHT - TABLE_Y - 1.6
 
 local function hypertext_escape(text)
 	return (text:gsub("[\\<>]", "\\%0"))
+end
+
+local function wrapped_height(plain)
+	return math.max(1, math.ceil(#plain / LOG_CHARS_PER_LINE)) * LOG_LINE_H + 0.1
+end
+
+local function glyph_images(text, x, y, max_w)
+	local per_row = math.max(1, math.floor(max_w / GLYPH_U))
+	local fs = {}
+	local n = 0
+	for glyph in text:gmatch("%d+") do
+		local col = n % per_row
+		local row = math.floor(n / per_row)
+		fs[#fs + 1] = ("image[%g,%g;%g,%g;str_transmissions_glyph_%s.png]"):format(
+			x + col * GLYPH_U, y + row * GLYPH_U, GLYPH_U, GLYPH_U, glyph)
+		n = n + 1
+	end
+	return table.concat(fs), math.ceil(n / per_row) * GLYPH_U
 end
 
 -- The row under the log: signal_row[name] = {kind = "decode" or "reply", index = log index}
@@ -344,10 +364,8 @@ local function transmissions_tab(player, name)
 	local items = str_transmissions.get(name)
 	local open = expanded_analysis[name] or {}
 	local text_color = str_gui.theme.text
-	local lines = {
-		("<global margin=8 color=%s background=#00000055>"):format(text_color),
-		("<tag name=action color=%s hovercolor=%s>"):format(LOG_LINK, LOG_LINK_HOVER),
-	}
+	local view_w = TABLE_W - LOG_SCROLL_W
+	local inner_w = view_w - 2 * LOG_PAD
 	local numbers, count = {}, 0
 	for i, item in ipairs(items) do
 		if not item.sent then
@@ -355,22 +373,39 @@ local function transmissions_tab(player, name)
 			numbers[i] = count
 		end
 	end
+	local entries = {}
+	local y = LOG_PAD
+	local function add_ht(el_name, h, markup)
+		entries[#entries + 1] = ("hypertext[%g,%g;%g,%g;%s;<global margin=0 color=%s>%s]"):format(
+			LOG_PAD, y, inner_w, h, el_name, text_color, esc(markup))
+		y = y + h
+	end
+	local action_tag = ("<tag name=action color=%s hovercolor=%s>"):format(LOG_LINK, LOG_LINK_HOVER)
 	for i = #items, 1, -1 do
 		local item = items[i]
 		local stamp = os.date("%H:%M", item.time)
 		if item.sent then
-			lines[#lines + 1] = ("<style color=%s>Sent  %s</style>"):format(LOG_STAMP, stamp)
-			lines[#lines + 1] = hypertext_escape(item.sent)
+			add_ht("", LOG_LINE_H, ("<style color=%s>Sent  %s</style>"):format(LOG_STAMP, stamp))
+			add_ht("", wrapped_height(item.sent), hypertext_escape(item.sent))
 		else
-			lines[#lines + 1] = ("<style color=%s>Signal %d  %s</style>"):format(LOG_STAMP, numbers[i], stamp)
-			lines[#lines + 1] = str_transmissions.markup(item.text, GLYPH_SIZE)
+			add_ht("", LOG_LINE_H, ("<style color=%s>Signal %d  %s</style>"):format(LOG_STAMP, numbers[i], stamp))
+			local glyphs_fs, glyphs_h = glyph_images(item.text, LOG_PAD, y, inner_w)
+			if glyphs_h > 0 then
+				entries[#entries + 1] = glyphs_fs
+				y = y + glyphs_h + 0.08
+			end
 			local revealed = str_transmissions.revealed(name, i)
 			if revealed and table.concat(revealed) ~= "" then
-				lines[#lines + 1] = decoded_line(revealed)
+				local plain = {}
+				for j, word in ipairs(revealed) do
+					plain[j] = word ~= "" and word or "?"
+				end
+				add_ht("", wrapped_height("Decoded: " .. table.concat(plain, " ")), decoded_line(revealed))
 			end
 			local hint = item.id and SIGNAL_HINTS[item.id]
 			if hint and str_transmissions.is_decoded(name, i) then
-				lines[#lines + 1] = ("<style color=%s>Hint: %s</style>"):format(LOG_STAMP, hypertext_escape(hint))
+				local text = "Hint: " .. hint
+				add_ht("", wrapped_height(text), ("<style color=%s>%s</style>"):format(LOG_STAMP, hypertext_escape(text)))
 			end
 			local links = {("<action name=analysis_%d>[%s] Signal analysis</action>"):format(i, open[i] and "-" or "+")}
 			if not str_transmissions.is_decoded(name, i) then
@@ -379,19 +414,34 @@ local function transmissions_tab(player, name)
 			if str_transmissions.reply_options(name, i) then
 				links[#links + 1] = ("<action name=reply_%d>Reply</action>"):format(i)
 			end
-			lines[#lines + 1] = table.concat(links, "    ")
+			add_ht("tx_links_" .. i, LOG_LINE_H + 0.06, action_tag .. table.concat(links, "    "))
 			if open[i] then
-				lines[#lines + 1] = hypertext_escape(item.analysis or "none")
+				local analysis = item.analysis or "none"
+				add_ht("", wrapped_height(analysis), hypertext_escape(analysis))
 			end
 		end
-		lines[#lines + 1] = ""
+		y = y + 0.3
 	end
 	local row = signal_row[name]
 	if row then
 		row.number = numbers[row.index]
 	end
-	return ("hypertext[%g,%g;%g,%g;transmission_log;%s]"):format(
-		TABLE_X, TABLE_Y, TABLE_W, LOG_H, esc(table.concat(lines, "\n"))) .. signal_controls(name, items)
+	local bottom = y + LOG_PAD
+	local max = math.max(0, math.ceil((bottom - LOG_H) * 10))
+	local fs = {
+		("box[%g,%g;%g,%g;#00000055]"):format(TABLE_X, TABLE_Y, view_w, LOG_H),
+		("scroll_container[%g,%g;%g,%g;transmission_scroll;vertical;0.1]"):format(TABLE_X, TABLE_Y, view_w, LOG_H),
+		table.concat(entries),
+		"scroll_container_end[]",
+	}
+	if max > 0 then
+		fs[#fs + 1] = ("scrollbaroptions[min=0;max=%d;smallstep=10;largestep=%d;thumbsize=%d]"):format(
+			max, math.floor(LOG_H * 10), math.max(1, math.floor(max * LOG_H / bottom)))
+		fs[#fs + 1] = ("scrollbar[%g,%g;%g,%g;vertical;transmission_scroll;%d]"):format(
+			TABLE_X + view_w, TABLE_Y, LOG_SCROLL_W, LOG_H, math.min(transmission_scroll[name] or 0, max))
+	end
+	fs[#fs + 1] = signal_controls(name, items)
+	return table.concat(fs)
 end
 
 local VOLUME_STEP = 10
@@ -570,6 +620,9 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		return
 	end
 	local name = player:get_player_name()
+	if fields.transmission_scroll then
+		transmission_scroll[name] = core.explode_scrollbar_event(fields.transmission_scroll).value
+	end
 	if str_gui.tab_clicked(fields, "invm_") then
 		str_manual.show(name)
 		return
@@ -636,7 +689,14 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		refresh(player)
 		return
 	end
-	local analysis = (fields.transmission_log or ""):match("^action:analysis_(%d+)$")
+	local tx_action
+	for key, val in pairs(fields) do
+		if key:sub(1, 9) == "tx_links_" and type(val) == "string" and val:sub(1, 7) == "action:" then
+			tx_action = val
+			break
+		end
+	end
+	local analysis = (tx_action or ""):match("^action:analysis_(%d+)$")
 	if analysis then
 		local open = expanded_analysis[name] or {}
 		open[tonumber(analysis)] = not open[tonumber(analysis)] or nil
@@ -644,7 +704,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		refresh(player)
 		return
 	end
-	local kind, index = (fields.transmission_log or ""):match("^action:(%a+)_(%d+)$")
+	local kind, index = (tx_action or ""):match("^action:(%a+)_(%d+)$")
 	if kind == "decode" or kind == "reply" then
 		signal_row[name] = {kind = kind, index = tonumber(index)}
 		decode_input[name], decode_result[name] = nil, nil
@@ -718,7 +778,7 @@ core.register_on_leaveplayer(function(player)
 	local name = player:get_player_name()
 	selected_tab[name], selected_item[name], armed[name] = nil, nil, nil
 	message[name], city_cell[name] = nil, nil
-	expanded_analysis[name] = nil
+	expanded_analysis[name], transmission_scroll[name] = nil, nil
 	signal_row[name], decode_input[name], decode_result[name] = nil, nil, nil
 	for _, def in ipairs(TABS) do
 		if def.on_leave then
